@@ -5292,112 +5292,155 @@ local function BuildWindow(config)
 	task.defer(RunAssetPreload)
 
 	local function PlayWelcome(onReveal)
-		local holdTime = tonumber(config.WelcomeDuration) or 1.8
-		local fadeIn = TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-		local fadeOut = TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		local holdTime = tonumber(config.WelcomeDuration) or 1.2
+		local nameText = tostring(config.WelcomeTitle or config.Title or "KAZE")
+		local subText = tostring(config.WelcomeText or "is ready")
+		local accent = KazeUI.GlowColor
 
-		local backdrop = Instance.new("Frame")
-		backdrop.Name = "KazeWelcome"
-		backdrop.Size = UDim2.fromScale(1, 1)
-		backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
-		backdrop.BackgroundTransparency = 1
-		backdrop.BorderSizePixel = 0
-		backdrop.ZIndex = 500
-		backdrop.Parent = ScreenGui
+		local function measure(text, font, size)
+			local ok, v = pcall(function()
+				return TextService:GetTextSize(text, size, font, Vector2.new(400, 100))
+			end)
+			if ok and v then return v.X end
+			return #text * size * 0.55
+		end
 
-		local card = Instance.new("Frame")
-		card.AnchorPoint = Vector2.new(0.5, 0.5)
-		card.Position = UDim2.fromScale(0.5, 0.5)
-		card.Size = UDim2.fromOffset(320, 152)
-		card.BackgroundColor3 = Color3.fromRGB(11, 11, 16)
-		card.BackgroundTransparency = 1
-		card.BorderSizePixel = 0
-		card.ZIndex = 501
-		card.Parent = backdrop
-		Instance.new("UICorner", card).CornerRadius = UDim.new(0, 20)
+		local nameW = math.ceil(measure(nameText, Enum.Font.GothamBold, 14)) + 2
+		local subW = math.ceil(measure(subText, Enum.Font.Gotham, 13)) + 2
+		local fullW = nameW + subW + 92
+		local maxW = math.max(120, ScreenGui.AbsoluteSize.X - 24)
+		if fullW > maxW then
+			subW = math.max(0, subW - (fullW - maxW))
+			fullW = maxW
+		end
 
-		local cardScale = Instance.new("UIScale", card)
-		cardScale.Scale = 0.86
+		local pill = Instance.new("Frame")
+		pill.Name = "KazeWelcome"
+		pill.AnchorPoint = Vector2.new(0.5, 0)
+		pill.Position = UDim2.new(0.5, 0, 0, -60)
+		pill.Size = UDim2.fromOffset(44, 44)
+		pill.BackgroundColor3 = Color3.fromRGB(14, 14, 18)
+		pill.BorderSizePixel = 0
+		pill.ClipsDescendants = true
+		pill.ZIndex = 500
+		pill.Parent = ScreenGui
+		Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
 
-		local stroke = Instance.new("UIStroke", card)
-		stroke.Thickness = 1.5
-		stroke.Color = Color3.new(1, 1, 1)
-		stroke.Transparency = 1
-		local strokeGradient = Instance.new("UIGradient", stroke)
-		strokeGradient.Rotation = 20
-		strokeGradient.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(45, 212, 255)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(88, 101, 242)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(168, 85, 247)),
-		})
+		local stroke = Instance.new("UIStroke", pill)
+		stroke.Thickness = 1
+		stroke.Color = Color3.fromRGB(43, 53, 80)
 
-		local function newLabel(text, font, size, color, y, height)
+		local circle = Instance.new("Frame")
+		circle.Position = UDim2.fromOffset(6, 6)
+		circle.Size = UDim2.fromOffset(32, 32)
+		circle.BackgroundColor3 = accent
+		circle.BorderSizePixel = 0
+		circle.ZIndex = 501
+		circle.Parent = pill
+		Instance.new("UICorner", circle).CornerRadius = UDim.new(1, 0)
+
+		local mark
+		local markProp
+		if config.Logo and tostring(config.Logo) ~= "" then
+			mark = Instance.new("ImageLabel")
+			mark.AnchorPoint = Vector2.new(0.5, 0.5)
+			mark.Position = UDim2.fromScale(0.5, 0.5)
+			mark.Size = UDim2.fromOffset(20, 20)
+			mark.BackgroundTransparency = 1
+			mark.Image = FormatImage(config.Logo)
+			mark.ScaleType = Enum.ScaleType.Fit
+			mark.ImageTransparency = 1
+			markProp = "ImageTransparency"
+		else
+			mark = Instance.new("TextLabel")
+			mark.Size = UDim2.fromScale(1, 1)
+			mark.BackgroundTransparency = 1
+			mark.Font = Enum.Font.GothamBlack
+			mark.TextSize = 15
+			mark.TextColor3 = Color3.new(1, 1, 1)
+			mark.Text = string.upper(string.sub(nameText, 1, 1))
+			mark.TextTransparency = 1
+			markProp = "TextTransparency"
+		end
+		mark.ZIndex = 502
+		mark.Parent = circle
+
+		local function newLabel(text, font, size, color, x, width)
 			local l = Instance.new("TextLabel")
 			l.BackgroundTransparency = 1
-			l.Position = UDim2.new(0, 20, 0, y)
-			l.Size = UDim2.new(1, -40, 0, height)
+			l.Position = UDim2.fromOffset(x, 0)
+			l.Size = UDim2.new(0, width, 1, 0)
 			l.Font = font
 			l.TextSize = size
 			l.TextColor3 = color
+			l.TextXAlignment = Enum.TextXAlignment.Left
+			l.TextTruncate = Enum.TextTruncate.AtEnd
 			l.TextTransparency = 1
 			l.Text = text
-			l.ZIndex = 502
-			l.Parent = card
+			l.ZIndex = 501
+			l.Parent = pill
 			return l
 		end
 
-		local hello = newLabel(tostring(config.WelcomeTitle or "Hello"), Enum.Font.GothamBold, 34, Color3.new(1, 1, 1), 32, 42)
-		local thanks = newLabel(tostring(config.WelcomeText or "Thanks for using my Script"), Enum.Font.Gotham, 15, Color3.fromRGB(172, 174, 192), 80, 22)
+		local nameLabel = newLabel(nameText, Enum.Font.GothamBold, 14, Color3.fromRGB(240, 240, 246), 48, nameW)
+		local subLabel = newLabel(subText, Enum.Font.Gotham, 13, Color3.fromRGB(138, 144, 166), 48 + nameW + 6, subW)
 
-		local barTrack = Instance.new("Frame")
-		barTrack.AnchorPoint = Vector2.new(0.5, 1)
-		barTrack.Position = UDim2.new(0.5, 0, 1, -20)
-		barTrack.Size = UDim2.new(1, -48, 0, 3)
-		barTrack.BackgroundColor3 = Color3.fromRGB(32, 32, 44)
-		barTrack.BackgroundTransparency = 1
-		barTrack.BorderSizePixel = 0
-		barTrack.ZIndex = 502
-		barTrack.Parent = card
-		Instance.new("UICorner", barTrack).CornerRadius = UDim.new(1, 0)
+		local check = Instance.new("Frame")
+		check.AnchorPoint = Vector2.new(1, 0.5)
+		check.Position = UDim2.new(1, -12, 0.5, 0)
+		check.Size = UDim2.fromOffset(20, 20)
+		check.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
+		check.BackgroundTransparency = 1
+		check.BorderSizePixel = 0
+		check.ZIndex = 501
+		check.Parent = pill
+		Instance.new("UICorner", check).CornerRadius = UDim.new(1, 0)
 
-		local barFill = Instance.new("Frame")
-		barFill.Size = UDim2.fromScale(0, 1)
-		barFill.BackgroundColor3 = Color3.fromRGB(88, 101, 242)
-		barFill.BackgroundTransparency = 1
-		barFill.BorderSizePixel = 0
-		barFill.ZIndex = 503
-		barFill.Parent = barTrack
-		Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
+		local checkIcon = Instance.new("ImageLabel")
+		checkIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+		checkIcon.Position = UDim2.fromScale(0.5, 0.5)
+		checkIcon.Size = UDim2.fromOffset(12, 12)
+		checkIcon.BackgroundTransparency = 1
+		checkIcon.Image = FormatImage("check")
+		checkIcon.ImageColor3 = Color3.fromRGB(74, 222, 128)
+		checkIcon.ImageTransparency = 1
+		checkIcon.ZIndex = 502
+		checkIcon.Parent = check
 
 		local function play(inst, info, props)
 			TweenService:Create(inst, info, props):Play()
 		end
 
+		local fadeIn = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		local fadeOut = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+
 		task.spawn(function()
-			play(backdrop, fadeIn, {BackgroundTransparency = 0.55})
-			play(card, fadeIn, {BackgroundTransparency = 0.02})
-			play(stroke, fadeIn, {Transparency = 0.2})
-			play(hello, fadeIn, {TextTransparency = 0})
-			play(thanks, fadeIn, {TextTransparency = 0.1})
-			play(barTrack, fadeIn, {BackgroundTransparency = 0})
-			play(barFill, fadeIn, {BackgroundTransparency = 0})
-			play(cardScale, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1})
-			play(barFill, TweenInfo.new(holdTime, Enum.EasingStyle.Linear), {Size = UDim2.fromScale(1, 1)})
+			play(pill, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(0.5, 0, 0, 20)})
+			task.wait(0.25)
+			play(pill, TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Size = UDim2.fromOffset(fullW, 44)})
+			task.wait(0.15)
+			play(mark, fadeIn, {[markProp] = 0})
+			play(nameLabel, fadeIn, {TextTransparency = 0})
+			play(subLabel, fadeIn, {TextTransparency = 0})
+			play(check, fadeIn, {BackgroundTransparency = 0.82})
+			play(checkIcon, fadeIn, {ImageTransparency = 0})
 
-			task.wait(holdTime + 0.2)
+			task.wait(0.3 + holdTime)
 
-			play(backdrop, fadeOut, {BackgroundTransparency = 1})
-			play(card, fadeOut, {BackgroundTransparency = 1})
-			play(stroke, fadeOut, {Transparency = 1})
-			play(hello, fadeOut, {TextTransparency = 1})
-			play(thanks, fadeOut, {TextTransparency = 1})
-			play(barTrack, fadeOut, {BackgroundTransparency = 1})
-			play(barFill, fadeOut, {BackgroundTransparency = 1})
-			play(cardScale, fadeOut, {Scale = 0.94})
+			play(nameLabel, fadeOut, {TextTransparency = 1})
+			play(subLabel, fadeOut, {TextTransparency = 1})
+			play(check, fadeOut, {BackgroundTransparency = 1})
+			play(checkIcon, fadeOut, {ImageTransparency = 1})
+			play(pill, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Size = UDim2.fromOffset(44, 44)})
 			onReveal()
 
-			task.wait(fadeOut.Time + 0.05)
-			backdrop:Destroy()
+			task.wait(0.25)
+			play(mark, fadeOut, {[markProp] = 1})
+			play(circle, fadeOut, {BackgroundTransparency = 1})
+			play(stroke, fadeOut, {Transparency = 1})
+			play(pill, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Position = UDim2.new(0.5, 0, 0, -60), BackgroundTransparency = 1})
+			task.wait(0.3)
+			pill:Destroy()
 		end)
 	end
 
@@ -5716,7 +5759,7 @@ local function BuildWindow(config)
 	AvatarPopupCard.Parent = AvatarPopup
 	AvatarPopupCard.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
 	AvatarPopupCard.BackgroundTransparency = 0
-	Instance.new("UICorner", AvatarPopupCard).CornerRadius = UDim.new(0, 16)
+	Instance.new("UICorner", AvatarPopupCard).CornerRadius = UDim.new(0, 18)
 
 	local AvatarPopupStroke = Instance.new("UIStroke")
 	AvatarPopupStroke.Thickness = 1.5
@@ -5727,15 +5770,16 @@ local function BuildWindow(config)
 	local AvatarPopupPadding = Instance.new("UIPadding", AvatarPopupCard)
 	AvatarPopupPadding.PaddingLeft = UDim.new(0, 16)
 	AvatarPopupPadding.PaddingRight = UDim.new(0, 16)
-	AvatarPopupPadding.PaddingTop = UDim.new(0, 12)
-	AvatarPopupPadding.PaddingBottom = UDim.new(0, 12)
+	AvatarPopupPadding.PaddingTop = UDim.new(0, 20)
+	AvatarPopupPadding.PaddingBottom = UDim.new(0, 16)
 
 	local AvatarPopupTitle = Instance.new("TextLabel")
 	AvatarPopupTitle.BackgroundTransparency = 1
-	AvatarPopupTitle.Size = UDim2.new(1, 0, 0, 20)
+	AvatarPopupTitle.Position = UDim2.new(0, 0, 0, 74)
+	AvatarPopupTitle.Size = UDim2.new(1, 0, 0, 22)
 	AvatarPopupTitle.Font = Enum.Font.GothamBold
-	AvatarPopupTitle.TextSize = 16
-	AvatarPopupTitle.TextXAlignment = Enum.TextXAlignment.Left
+	AvatarPopupTitle.TextSize = 18
+	AvatarPopupTitle.TextXAlignment = Enum.TextXAlignment.Center
 	AvatarPopupTitle.Text = KazeUI.PopupTitle
 	AvatarPopupTitle.ZIndex = 52
 	AvatarPopupTitle.Parent = AvatarPopupCard
@@ -5743,22 +5787,126 @@ local function BuildWindow(config)
 
 	local AvatarPopupContent = Instance.new("TextLabel")
 	AvatarPopupContent.BackgroundTransparency = 1
-	AvatarPopupContent.Position = UDim2.new(0, 0, 0, 26)
-	AvatarPopupContent.Size = UDim2.new(1, 0, 0, 38)
+	AvatarPopupContent.Position = UDim2.new(0, 0, 0, 98)
+	AvatarPopupContent.Size = UDim2.new(1, 0, 0, 34)
 	AvatarPopupContent.Font = Enum.Font.GothamMedium
 	AvatarPopupContent.TextSize = 13
 	AvatarPopupContent.TextWrapped = true
-	AvatarPopupContent.TextXAlignment = Enum.TextXAlignment.Left
+	AvatarPopupContent.TextXAlignment = Enum.TextXAlignment.Center
 	AvatarPopupContent.TextYAlignment = Enum.TextYAlignment.Top
 	AvatarPopupContent.Text = KazeUI.PopupContent
 	AvatarPopupContent.ZIndex = 52
 	AvatarPopupContent.Parent = AvatarPopupCard
 	KazeUI:RegisterText(AvatarPopupContent, true)
 
+	local PopupDivider = Instance.new("Frame")
+	PopupDivider.Name = "PopupDivider"
+	PopupDivider.Position = UDim2.new(0, 0, 0, 172)
+	PopupDivider.Size = UDim2.new(1, 0, 0, 1)
+	PopupDivider.BorderSizePixel = 0
+	PopupDivider.BackgroundColor3 = Color3.fromRGB(38, 42, 56)
+	PopupDivider.ZIndex = 52
+	PopupDivider.Visible = false
+	PopupDivider.Parent = AvatarPopupCard
+
+	do
+		local logo = Instance.new("Frame")
+		logo.Name = "PopupLogo"
+		logo.AnchorPoint = Vector2.new(0.5, 0)
+		logo.Position = UDim2.new(0.5, 0, 0, 0)
+		logo.Size = UDim2.fromOffset(64, 64)
+		logo.BackgroundColor3 = Color3.fromRGB(14, 14, 18)
+		logo.BorderSizePixel = 0
+		logo.ZIndex = 52
+		logo.Parent = AvatarPopupCard
+		Instance.new("UICorner", logo).CornerRadius = UDim.new(0, 20)
+
+		local logoStroke = Instance.new("UIStroke", logo)
+		logoStroke.Thickness = 2
+		logoStroke.Color = KazeUI.GlowColor
+		KazeUI:OnGlowChanged(logoStroke, function(c) logoStroke.Color = c end)
+
+		if config.Logo and tostring(config.Logo) ~= "" then
+			local img = Instance.new("ImageLabel")
+			img.AnchorPoint = Vector2.new(0.5, 0.5)
+			img.Position = UDim2.fromScale(0.5, 0.5)
+			img.Size = UDim2.new(1, -16, 1, -16)
+			img.BackgroundTransparency = 1
+			img.Image = FormatImage(config.Logo)
+			img.ScaleType = Enum.ScaleType.Fit
+			img.ZIndex = 53
+			img.Parent = logo
+		else
+			local word = Instance.new("TextLabel")
+			word.Size = UDim2.fromScale(1, 1)
+			word.BackgroundTransparency = 1
+			word.Font = Enum.Font.GothamBlack
+			word.TextSize = 16
+			word.TextColor3 = Color3.new(1, 1, 1)
+			word.Text = "KAZE"
+			word.ZIndex = 53
+			word.Parent = logo
+			local wordStroke = Instance.new("UIStroke", word)
+			wordStroke.Thickness = 1
+			wordStroke.LineJoinMode = Enum.LineJoinMode.Round
+			wordStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+			wordStroke.Color = KazeUI.GlowColor
+			KazeUI:OnGlowChanged(wordStroke, function(c) wordStroke.Color = c end)
+		end
+
+		local chipRow = Instance.new("Frame")
+		chipRow.Name = "PopupChips"
+		chipRow.BackgroundTransparency = 1
+		chipRow.Position = UDim2.new(0, 0, 0, 140)
+		chipRow.Size = UDim2.new(1, 0, 0, 22)
+		chipRow.ZIndex = 52
+		chipRow.Parent = AvatarPopupCard
+		local chipLayout = Instance.new("UIListLayout", chipRow)
+		chipLayout.FillDirection = Enum.FillDirection.Horizontal
+		chipLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		chipLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+		chipLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		chipLayout.Padding = UDim.new(0, 8)
+
+		local function addChip(text, fill, fillTransparency, textColor, order)
+			local chip = Instance.new("Frame")
+			chip.AutomaticSize = Enum.AutomaticSize.X
+			chip.Size = UDim2.fromOffset(0, 22)
+			chip.BackgroundColor3 = fill
+			chip.BackgroundTransparency = fillTransparency
+			chip.BorderSizePixel = 0
+			chip.LayoutOrder = order
+			chip.ZIndex = 53
+			chip.Parent = chipRow
+			Instance.new("UICorner", chip).CornerRadius = UDim.new(1, 0)
+			local chipPad = Instance.new("UIPadding", chip)
+			chipPad.PaddingLeft = UDim.new(0, 10)
+			chipPad.PaddingRight = UDim.new(0, 10)
+			local label = Instance.new("TextLabel")
+			label.AutomaticSize = Enum.AutomaticSize.X
+			label.Size = UDim2.new(0, 0, 1, 0)
+			label.BackgroundTransparency = 1
+			label.Font = Enum.Font.GothamBold
+			label.TextSize = 11
+			label.TextColor3 = textColor
+			label.Text = text
+			label.ZIndex = 54
+			label.Parent = chip
+		end
+
+		local versionText = tostring(Version)
+		if string.lower(string.sub(versionText, 1, 1)) ~= "v" then versionText = "v" .. versionText end
+		addChip(versionText, Color3.fromRGB(59, 130, 246), 0.85, Color3.fromRGB(96, 165, 250), 1)
+		if Author ~= "Unknown" and tostring(Author) ~= "" then
+			addChip("by " .. tostring(Author), Color3.new(1, 1, 1), 0.92, Color3.fromRGB(163, 169, 189), 2)
+		end
+	end
+
 	local SocialRow = Instance.new("Frame")
 	SocialRow.Name = "SocialRow"
 	SocialRow.BackgroundTransparency = 1
-	SocialRow.Position = UDim2.new(0, 0, 1, -104)
+	SocialRow.AnchorPoint = Vector2.new(0, 1)
+	SocialRow.Position = UDim2.new(0, 0, 1, 0)
 	SocialRow.Size = UDim2.new(1, 0, 0, 104)
 	SocialRow.ZIndex = 52
 	SocialRow.Parent = AvatarPopupCard
@@ -5926,7 +6074,8 @@ local function BuildWindow(config)
 		SocialRow.Visible = socialCount > 0
 		local socialHeight = socialCount > 0 and ((socialCount * 48) + ((socialCount - 1) * 8)) or 0
 		SocialRow.Size = UDim2.new(1, 0, 0, socialHeight)
-		local cardHeight = 64 + AvatarPopupContent.Size.Y.Offset + (socialCount > 0 and (socialHeight + 10) or 0)
+		PopupDivider.Visible = socialCount > 0
+		local cardHeight = 36 + 162 + (socialCount > 0 and (21 + socialHeight) or 0)
 		AvatarPopupCard.Size = UDim2.new(1, -20, 0, cardHeight)
 		local targetHeight = open and (cardHeight + 10) or 0
 		TweenService:Create(AvatarPopup, TWEEN_PANEL, {Size = UDim2.new(1, 0, 0, targetHeight)}):Play()
@@ -7144,7 +7293,7 @@ local function BuildWindow(config)
 		card.Active = true
 		card.BackgroundTransparency = 0.02
 		card.Parent = Window
-		Instance.new("UICorner", card).CornerRadius = UDim.new(0, 18)
+		Instance.new("UICorner", card).CornerRadius = UDim.new(0, 20)
 		KazeUI:AddPanel(card, 0.04, false, true)
 
 		local cardScale = Instance.new("UIScale", card)
@@ -7155,16 +7304,10 @@ local function BuildWindow(config)
 		cardStroke.Thickness = 1.4
 		KazeUI:RegisterBorder(cardStroke)
 
-		local cardPad = Instance.new("UIPadding", card)
-		cardPad.PaddingTop = UDim.new(0, 18)
-		cardPad.PaddingBottom = UDim.new(0, 18)
-		cardPad.PaddingLeft = UDim.new(0, 18)
-		cardPad.PaddingRight = UDim.new(0, 18)
-
 		local cardList = Instance.new("UIListLayout", card)
 		cardList.SortOrder = Enum.SortOrder.LayoutOrder
 		cardList.HorizontalAlignment = Enum.HorizontalAlignment.Center
-		cardList.Padding = UDim.new(0, 10)
+		cardList.Padding = UDim.new(0, 0)
 
 		TweenService:Create(card, TWEEN_SPRING, {Position = UDim2.fromScale(0.5, 0.5)}):Play()
 
@@ -7175,6 +7318,7 @@ local function BuildWindow(config)
 			t.Font = font
 			t.TextSize = size
 			t.TextWrapped = true
+			t.TextXAlignment = Enum.TextXAlignment.Left
 			t.ZIndex = z + 1
 			t.LayoutOrder = order or 0
 			t.Parent = parent
@@ -7182,21 +7326,19 @@ local function BuildWindow(config)
 			return t
 		end
 
+		local hasBanner = cfg.Image ~= nil
 		local imageLabel
-		if cfg.Image ~= nil then
+		local bannerClose
 
-			local holder = Instance.new("Frame")
-			holder.Name = "Thumb"
-			holder.Size = UDim2.new(1, 0, 0, 150)
-			holder.LayoutOrder = 1
-			holder.ZIndex = z + 1
-			holder.Parent = card
-			Instance.new("UICorner", holder).CornerRadius = UDim.new(0, 14)
-			KazeUI:AddPanel(holder, 0.06, false, true)
-			holder.BackgroundTransparency = 0.2
-			local holderStroke = Instance.new("UIStroke", holder)
-			holderStroke.Thickness = 1
-			KazeUI:RegisterBorder(holderStroke)
+		if hasBanner then
+			local banner = Instance.new("Frame")
+			banner.Name = "Banner"
+			banner.Size = UDim2.new(1, 0, 0, 150)
+			banner.BackgroundTransparency = 1
+			banner.BorderSizePixel = 0
+			banner.LayoutOrder = 1
+			banner.ZIndex = z + 1
+			banner.Parent = card
 
 			imageLabel = Instance.new("ImageLabel")
 			imageLabel.Size = UDim2.fromScale(1, 1)
@@ -7204,9 +7346,95 @@ local function BuildWindow(config)
 			imageLabel.ScaleType = Enum.ScaleType.Crop
 			imageLabel.Image = FormatImage(cfg.Image)
 			imageLabel.ZIndex = z + 2
-			imageLabel.Parent = holder
-			Instance.new("UICorner", imageLabel).CornerRadius = UDim.new(0, 14)
+			imageLabel.Parent = banner
+			Instance.new("UICorner", imageLabel).CornerRadius = UDim.new(0, 20)
+
+			local fade = Instance.new("Frame")
+			fade.Name = "Fade"
+			fade.Position = UDim2.new(0, 0, 0.35, 0)
+			fade.Size = UDim2.new(1, 0, 0.65, 1)
+			fade.BorderSizePixel = 0
+			fade.ZIndex = z + 3
+			fade.Parent = banner
+			KazeUI:AddPanel(fade, 0.04, false, true)
+			fade.BackgroundTransparency = 0
+			local fadeGradient = Instance.new("UIGradient", fade)
+			fadeGradient.Rotation = 90
+			fadeGradient.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(1, 0),
+			})
+
+			if cfg.Icon ~= nil then
+				local tile = Instance.new("Frame")
+				tile.Name = "IconTile"
+				tile.Position = UDim2.fromOffset(18, 84)
+				tile.Size = UDim2.fromOffset(52, 52)
+				tile.BackgroundColor3 = Color3.fromRGB(11, 12, 16)
+				tile.BorderSizePixel = 0
+				tile.ZIndex = z + 4
+				tile.Parent = banner
+				Instance.new("UICorner", tile).CornerRadius = UDim.new(0, 14)
+				local tileStroke = Instance.new("UIStroke", tile)
+				tileStroke.Thickness = 1.5
+				tileStroke.Color = KazeUI.GlowColor
+				KazeUI:OnGlowChanged(tileStroke, function(c) tileStroke.Color = c end)
+				local tileIcon = Instance.new("ImageLabel")
+				tileIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+				tileIcon.Position = UDim2.fromScale(0.5, 0.5)
+				tileIcon.Size = UDim2.fromOffset(26, 26)
+				tileIcon.BackgroundTransparency = 1
+				tileIcon.Image = FormatImage(cfg.Icon)
+				tileIcon.ImageColor3 = KazeUI.GlowColor
+				tileIcon.ZIndex = z + 5
+				tileIcon.Parent = tile
+				KazeUI:OnGlowChanged(tileIcon, function(c) tileIcon.ImageColor3 = c end)
+			end
+
+			if cfg.Closable ~= false then
+				bannerClose = Instance.new("TextButton")
+				bannerClose.Name = "Close"
+				bannerClose.AnchorPoint = Vector2.new(1, 0)
+				bannerClose.Position = UDim2.new(1, -12, 0, 12)
+				bannerClose.Size = UDim2.fromOffset(30, 30)
+				bannerClose.BackgroundColor3 = Color3.fromRGB(11, 12, 16)
+				bannerClose.BackgroundTransparency = 0.45
+				bannerClose.BorderSizePixel = 0
+				bannerClose.AutoButtonColor = false
+				bannerClose.Text = ""
+				bannerClose.ZIndex = z + 4
+				bannerClose.Parent = banner
+				Instance.new("UICorner", bannerClose).CornerRadius = UDim.new(0, 9)
+				local closeIcon = Instance.new("ImageLabel")
+				closeIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+				closeIcon.Position = UDim2.fromScale(0.5, 0.5)
+				closeIcon.Size = UDim2.fromOffset(14, 14)
+				closeIcon.BackgroundTransparency = 1
+				closeIcon.Image = FormatImage("x")
+				closeIcon.ImageColor3 = Color3.fromRGB(223, 227, 240)
+				closeIcon.ZIndex = z + 5
+				closeIcon.Parent = bannerClose
+			end
 		end
+
+		local body = Instance.new("Frame")
+		body.Name = "Body"
+		body.BackgroundTransparency = 1
+		body.BorderSizePixel = 0
+		body.Size = UDim2.new(1, 0, 0, 0)
+		body.AutomaticSize = Enum.AutomaticSize.Y
+		body.LayoutOrder = 2
+		body.ZIndex = z + 1
+		body.Parent = card
+		local bodyPad = Instance.new("UIPadding", body)
+		bodyPad.PaddingTop = UDim.new(0, hasBanner and 4 or 20)
+		bodyPad.PaddingBottom = UDim.new(0, 20)
+		bodyPad.PaddingLeft = UDim.new(0, 20)
+		bodyPad.PaddingRight = UDim.new(0, 20)
+		local bodyList = Instance.new("UIListLayout", body)
+		bodyList.SortOrder = Enum.SortOrder.LayoutOrder
+		bodyList.HorizontalAlignment = Enum.HorizontalAlignment.Left
+		bodyList.Padding = UDim.new(0, 10)
 
 		local titleRow = Instance.new("Frame")
 		titleRow.Name = "TitleRow"
@@ -7215,32 +7443,21 @@ local function BuildWindow(config)
 		titleRow.Size = UDim2.fromOffset(0, 0)
 		titleRow.LayoutOrder = 2
 		titleRow.ZIndex = z + 1
-		titleRow.Parent = card
+		titleRow.Parent = body
 		local titleRowLayout = Instance.new("UIListLayout", titleRow)
 		titleRowLayout.FillDirection = Enum.FillDirection.Horizontal
 		titleRowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-		titleRowLayout.Padding = UDim.new(0, 6)
-
-		local titleDotColor = CardColor(cfg.SubtitleColor)
-		if titleDotColor then
-			local titleDot = Instance.new("Frame")
-			titleDot.Size = UDim2.fromOffset(9, 9)
-			titleDot.BackgroundColor3 = titleDotColor
-			titleDot.BorderSizePixel = 0
-			titleDot.LayoutOrder = 1
-			titleDot.ZIndex = z + 2
-			titleDot.Parent = titleRow
-			Instance.new("UICorner", titleDot).CornerRadius = UDim.new(1, 0)
-		end
+		titleRowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		titleRowLayout.Padding = UDim.new(0, 10)
 
 		local titleLabel = Instance.new("TextLabel")
 		titleLabel.BackgroundTransparency = 1
 		titleLabel.Text = tostring(cfg.Title or "")
 		titleLabel.Font = Enum.Font.GothamBold
-		titleLabel.TextSize = 16
+		titleLabel.TextSize = 19
 		titleLabel.AutomaticSize = Enum.AutomaticSize.XY
 		titleLabel.Size = UDim2.fromOffset(0, 0)
-		titleLabel.LayoutOrder = 2
+		titleLabel.LayoutOrder = 1
 		titleLabel.ZIndex = z + 1
 		titleLabel.Parent = titleRow
 		KazeUI:RegisterText(titleLabel, false)
@@ -7248,14 +7465,56 @@ local function BuildWindow(config)
 		local subtitleLabel
 		if cfg.Subtitle ~= nil then
 			local subColor = CardColor(cfg.SubtitleColor)
-			subtitleLabel = NewText(card, tostring(cfg.Subtitle), Enum.Font.GothamBold, 12, true, 3)
-			subtitleLabel.Size = UDim2.new(1, 0, 0, 0)
-			subtitleLabel.AutomaticSize = Enum.AutomaticSize.Y
-			if subColor then subtitleLabel.TextColor3 = subColor end
+			if subColor then
+				local pill = Instance.new("Frame")
+				pill.Name = "StatusPill"
+				pill.AutomaticSize = Enum.AutomaticSize.X
+				pill.Size = UDim2.fromOffset(0, 22)
+				pill.BackgroundColor3 = subColor
+				pill.BackgroundTransparency = 0.85
+				pill.BorderSizePixel = 0
+				pill.LayoutOrder = 2
+				pill.ZIndex = z + 1
+				pill.Parent = titleRow
+				Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
+				local pillPad = Instance.new("UIPadding", pill)
+				pillPad.PaddingLeft = UDim.new(0, 8)
+				pillPad.PaddingRight = UDim.new(0, 10)
+				local pillLayout = Instance.new("UIListLayout", pill)
+				pillLayout.FillDirection = Enum.FillDirection.Horizontal
+				pillLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+				pillLayout.SortOrder = Enum.SortOrder.LayoutOrder
+				pillLayout.Padding = UDim.new(0, 6)
+
+				local pillDot = Instance.new("Frame")
+				pillDot.Size = UDim2.fromOffset(6, 6)
+				pillDot.BackgroundColor3 = subColor
+				pillDot.BorderSizePixel = 0
+				pillDot.LayoutOrder = 1
+				pillDot.ZIndex = z + 2
+				pillDot.Parent = pill
+				Instance.new("UICorner", pillDot).CornerRadius = UDim.new(1, 0)
+
+				subtitleLabel = Instance.new("TextLabel")
+				subtitleLabel.BackgroundTransparency = 1
+				subtitleLabel.Text = tostring(cfg.Subtitle)
+				subtitleLabel.Font = Enum.Font.GothamBold
+				subtitleLabel.TextSize = 11
+				subtitleLabel.TextColor3 = subColor
+				subtitleLabel.AutomaticSize = Enum.AutomaticSize.XY
+				subtitleLabel.Size = UDim2.fromOffset(0, 0)
+				subtitleLabel.LayoutOrder = 2
+				subtitleLabel.ZIndex = z + 2
+				subtitleLabel.Parent = pill
+			else
+				subtitleLabel = NewText(body, tostring(cfg.Subtitle), Enum.Font.GothamBold, 12, true, 3)
+				subtitleLabel.Size = UDim2.new(1, 0, 0, 0)
+				subtitleLabel.AutomaticSize = Enum.AutomaticSize.Y
+			end
 		end
 
 		if cfg.Content ~= nil and tostring(cfg.Content) ~= "" then
-			local contentLabel = NewText(card, tostring(cfg.Content), Enum.Font.Gotham, 12, true, 4)
+			local contentLabel = NewText(body, tostring(cfg.Content), Enum.Font.Gotham, 13, true, 4)
 			contentLabel.Size = UDim2.new(1, 0, 0, 0)
 			contentLabel.AutomaticSize = Enum.AutomaticSize.Y
 		end
@@ -7272,7 +7531,7 @@ local function BuildWindow(config)
 			scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 			scroll.LayoutOrder = 5
 			scroll.ZIndex = z + 1
-			scroll.Parent = card
+			scroll.Parent = body
 			local scrollList = Instance.new("UIListLayout", scroll)
 			scrollList.SortOrder = Enum.SortOrder.LayoutOrder
 			scrollList.Padding = UDim.new(0, 6)
@@ -7286,7 +7545,7 @@ local function BuildWindow(config)
 				row.LayoutOrder = i
 				row.ZIndex = z + 2
 				row.Parent = scroll
-				Instance.new("UICorner", row).CornerRadius = UDim.new(0, 12)
+				Instance.new("UICorner", row).CornerRadius = UDim.new(0, 14)
 				KazeUI:AddPanel(row, 0.03, false, true)
 				row.BackgroundTransparency = 0.2
 
@@ -7298,7 +7557,7 @@ local function BuildWindow(config)
 				thumb.Image = FormatImage(it.Image or "")
 				thumb.ZIndex = z + 3
 				thumb.Parent = row
-				Instance.new("UICorner", thumb).CornerRadius = UDim.new(0, 8)
+				Instance.new("UICorner", thumb).CornerRadius = UDim.new(0, 10)
 
 				local rowStatusColor = CardColor(it.SubtitleColor)
 				local nameLeft = 54
@@ -7317,14 +7576,12 @@ local function BuildWindow(config)
 				local nameLabel = NewText(row, tostring(it.Title or ""), Enum.Font.GothamBold, 12, false, 0)
 				nameLabel.Position = UDim2.fromOffset(nameLeft, 6)
 				nameLabel.Size = UDim2.new(1, -nameLeft - 8, 0, 18)
-				nameLabel.TextXAlignment = Enum.TextXAlignment.Left
 				nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
 				nameLabel.ZIndex = z + 3
 
 				local statusLabel = NewText(row, tostring(it.Subtitle or ""), Enum.Font.Gotham, 11, true, 0)
 				statusLabel.Position = UDim2.fromOffset(nameLeft, 26)
 				statusLabel.Size = UDim2.new(1, -nameLeft - 8, 0, 16)
-				statusLabel.TextXAlignment = Enum.TextXAlignment.Left
 				statusLabel.TextTruncate = Enum.TextTruncate.AtEnd
 				statusLabel.ZIndex = z + 3
 				if rowStatusColor then statusLabel.TextColor3 = rowStatusColor end
@@ -7351,20 +7608,20 @@ local function BuildWindow(config)
 		cardDivider.BackgroundTransparency = 0.5
 		cardDivider.LayoutOrder = 6
 		cardDivider.ZIndex = z + 1
-		cardDivider.Parent = card
+		cardDivider.Parent = body
 		KazeUI:OnThemeChanged(cardDivider, function(t) cardDivider.BackgroundColor3 = t.Border end)
 
 		local actionsFrame = Instance.new("Frame")
-		actionsFrame.Size = UDim2.new(1, 0, 0, 36)
+		actionsFrame.Size = UDim2.new(1, 0, 0, 42)
 		actionsFrame.BackgroundTransparency = 1
 		actionsFrame.LayoutOrder = 7
 		actionsFrame.ZIndex = z + 1
-		actionsFrame.Parent = card
+		actionsFrame.Parent = body
 		local actionsLayout = Instance.new("UIListLayout", actionsFrame)
 		actionsLayout.FillDirection = Enum.FillDirection.Horizontal
 		actionsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 		actionsLayout.SortOrder = Enum.SortOrder.LayoutOrder
-		actionsLayout.Padding = UDim.new(0, 8)
+		actionsLayout.Padding = UDim.new(0, 10)
 
 		local closed = false
 		local function closeCard()
@@ -7384,10 +7641,22 @@ local function BuildWindow(config)
 			activeDialogsCount = math.max(0, activeDialogsCount - 1)
 		end
 
+		if bannerClose then
+			bannerClose.MouseButton1Click:Connect(closeCard)
+		end
+
 		local n = #actions
+		local totalWeight = 0
+		local weights = {}
 		for i, act in ipairs(actions) do
+			weights[i] = CardColor(act.Color) and 1.2 or 1
+			totalWeight = totalWeight + weights[i]
+		end
+
+		for i, act in ipairs(actions) do
+			local share = weights[i] / totalWeight
 			local btn = Instance.new("TextButton")
-			btn.Size = UDim2.new(1 / n, -math.floor(8 * (n - 1) / n), 0, 36)
+			btn.Size = UDim2.new(share, -math.floor(10 * (n - 1) * share), 0, 42)
 			btn.AutoButtonColor = false
 			btn.Text = ""
 			btn.BorderSizePixel = 0
@@ -7402,7 +7671,7 @@ local function BuildWindow(config)
 			btnText.BackgroundTransparency = 1
 			btnText.Text = tostring(act.Name or "Button")
 			btnText.Font = Enum.Font.GothamBold
-			btnText.TextSize = 12
+			btnText.TextSize = 13
 			btnText.ZIndex = z + 3
 			btnText.Parent = btn
 
