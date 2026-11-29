@@ -47,7 +47,7 @@ KazeUI.GlowRainbow = false
 function KazeUI._EscapeRich(str)
 	return (string.gsub(string.gsub(string.gsub(tostring(str), "&", "&amp;"), "<", "&lt;"), ">", "&gt;"))
 end
-KazeUI.PerformanceMode = true -- pure performance is the only mode now
+KazeUI.PerformanceMode = true
 KazeUI._PillBlue = Color3.fromRGB(59, 130, 246)
 KazeUI._PreloadSet = {}
 KazeUI._userSetGlow = false
@@ -71,8 +71,6 @@ KazeUI.NeonTweens = {}
 KazeUI.PanelElements = {}
 KazeUI.GlowCallbacks = {}
 
--- One tween profile: the short, cheap one (this used to be "Performance Mode"; the heavier
--- "normal" profile was removed).
 local TWEEN_FAST = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local TWEEN_SPRING = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local TWEEN_SMOOTH = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -120,14 +118,6 @@ local TWEEN_PANEL = TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirect
 local TWEEN_WINDOW_OPEN = TweenInfo.new(0.5, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 local TWEEN_EMPTY_IN = TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 local TWEEN_EMPTY_OUT = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local TWEEN_LOAD = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local TWEEN_LOAD_SHORT = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local TWEEN_LOAD_BAR = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local TWEEN_LOAD_POP = TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local TWEEN_LOAD_FADE = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-local TWEEN_LOAD_SPIN = TweenInfo.new(1.1, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1, false)
-local TWEEN_LOAD_PULSE = TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
-local TWEEN_LOAD_SHIMMER = TweenInfo.new(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, false, 0.35)
 local TWEEN_NOTIF_HOLDER_IN = TweenInfo.new(0.4, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 local TWEEN_NOTIF_IN = TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local TWEEN_NOTIF_OUT = TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.In)
@@ -202,16 +192,6 @@ if not success or not parent then
 	parent = LP:WaitForChild("PlayerGui", 15)
 end
 
--- Repeated initialization: if the loader (`loadstring(game:HttpGet(...))()`)
--- gets executed again -- re-running the exploit menu, a hot-reload, whatever
--- -- the whole module re-runs from scratch and used to just create a second
--- full set of ScreenGuis on top of the first, leaving the old instance's
--- RunService loops, UIS connections, and camera listener running forever
--- alongside the new one. Destroy any prior instance owned by this library
--- (identified by the same fixed names it always creates) before building a
--- new one; each old ScreenGui already wires `Destroying:Connect(ShutdownRuntime)`
--- (see below), so destroying it tears down that old instance's own runtime
--- connections too.
 for _, guiName in ipairs({"KazeUI", "KazeUI_OpenButton", "KazeUI_Dialogs", "KazeUINotifications"}) do
 	local existing = parent:FindFirstChild(guiName)
 	if existing then
@@ -257,21 +237,6 @@ CameraLocker.Modal = false
 CameraLocker.Visible = true
 CameraLocker.Parent = ScreenGui
 
--- GuiObject.Modal = true blocks ALL player input -- movement, jump, camera,
--- everything -- until set back to false, regardless of the object's own size
--- or visibility. Several features (window drag, slider drag, color-picker
--- hue/map drag) lock/unlock this around a gesture, but each only released it
--- through its own InputEnded handling for that one input object. If that
--- specific event ever failed to fire -- losing OS focus mid-drag (alt-tab),
--- a touch getting interrupted, anything cutting the gesture short before a
--- clean release -- the lock stuck on forever and silently disabled the
--- player's movement and jump with no way back short of reloading.
---
--- Fixed with two things: a depth counter so overlapping locks from different
--- features don't release each other early, and a global safety net that
--- force-clears the lock shortly after ANY mouse/touch input ends or the game
--- window loses focus, regardless of whether the feature that locked it ever
--- got to run its own cleanup.
 local cameraLockDepth = 0
 
 local function LockCamera()
@@ -296,9 +261,7 @@ end
 local cameraLockWatchdogConn = UIS.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		if cameraLockDepth > 0 then
-			-- Give whatever feature locked it a moment to run its own normal
-			-- release first; if it already did (depth back to 0), this is a
-			-- no-op. If it didn't, this is the backstop that catches it.
+
 			task.delay(0.15, ForceUnlockCamera)
 		end
 	end
@@ -336,7 +299,7 @@ NotifScale.Parent = NotifScreenGui
 
 local function UpdateScale()
 	local camera = workspace.CurrentCamera
-	if not camera then return end -- camera can be briefly nil around respawn/teleport; skip this tick, the next ViewportSize/CurrentCamera change will re-run it
+	if not camera then return end
 
 	local size = camera.ViewportSize
 	local width, height = size.X, size.Y
@@ -368,14 +331,6 @@ local function UpdateScale()
 	NotifScreenGui.IgnoreGuiInset = true
 end
 
--- Camera lifecycle: `workspace.CurrentCamera` can be nil momentarily and can
--- be REPLACED outright (character respawn, teleport, certain camera scripts
--- swapping it) -- the old code connected to the ViewportSize of whatever
--- camera existed at load time and never noticed if that camera object was
--- later swapped out, silently going stale. We now track the camera-specific
--- connection separately from the "camera changed" connection so both can be
--- torn down cleanly, and we reconnect automatically whenever the camera itself
--- changes.
 local viewportConn = nil
 local function RewireCameraListener()
 	if viewportConn then
@@ -397,13 +352,7 @@ pcall(function()
 	if game and game.HttpGet then
 		local rawIcons = game:HttpGet("https://raw.githubusercontent.com/KazeHub/UI/refs/heads/main/Icons.lua.txt")
 		if rawIcons then
-			-- Remote loading safety: try structured JSON first and only fall
-			-- back to executing the fetched text as Lua if it genuinely isn't
-			-- JSON. This used to be the other way around -- `loadstring` ran
-			-- unconditionally on every load before JSON was ever attempted,
-			-- executing whatever came back from the URL with no validation.
-			-- The loadstring fallback is kept (not removed) so an icon file
-			-- published as plain Lua still keeps working.
+
 			local s, res = pcall(function() return HttpService:JSONDecode(rawIcons) end)
 			if not s or type(res) ~= "table" then
 				s, res = pcall(function()
@@ -505,7 +454,7 @@ local function ApplyWallpaper(theme)
 	local bgImgId = theme.BackgroundImage or ""
 	local bgImgTrans = theme.BackgroundImageTransparency or 1
 	local bgOverlayTrans = theme.OverlayTransparency or 0.25
-	local hasImage = (bgImgId ~= "") and (bgImgTrans < 1) and not KazeUI.PerformanceMode
+	local hasImage = false
 
 	local formatted = hasImage and FormatImage(bgImgId) or nil
 	local imgTarget = hasImage and bgImgTrans or 1
@@ -915,14 +864,6 @@ end
 function KazeUI:SetBackgroundColor(color)
 	if typeof(color) ~= "Color3" then return end
 
-	-- The `color` argument used to be dropped entirely: every panel was
-	-- re-shaded from KazeUI.CurrentTheme.Background (unchanged), so calling
-	-- this with a custom color had no visible effect. KazeUI.GetColor derives
-	-- every panel's elevation shade from KazeUI.CurrentTheme.Background, so to
-	-- make a custom color actually take effect (and stay in effect for any
-	-- panel added afterwards via AddPanel), update that source value too --
-	-- the same thing SetTheme already does when it hands SetBackgroundColor a
-	-- theme's background color.
 	KazeUI.BackgroundColor = color
 	if KazeUI.CurrentTheme then
 		KazeUI.CurrentTheme.Background = color
@@ -1028,10 +969,7 @@ function KazeUI:SetTheme(themeName)
 
 	targetTheme = targetTheme or KazeUI.Themes[themeName] or KazeUI.Themes.CustomWallpaper
 	KazeUI.CurrentTheme = targetTheme
-	-- Track the actual Themes[] key (not just the table), so code like Performance
-	-- Mode can save "what theme was selected" and later restore it by name --
-	-- the table alone isn't enough since a raw wallpaper URL and the
-	-- "CustomWallpaper" key both resolve to the same table.
+
 	KazeUI.CurrentThemeKey = KazeUI.Themes[themeName] and themeName or "CustomWallpaper"
 	KazeUI.BackgroundColor = targetTheme.Background
 
@@ -1245,15 +1183,6 @@ local function SchedAdd(key, fn, interval)
 	return t
 end
 
-local function SchedRemove(key)
-	local t = schedByKey[key]
-	if not t then return end
-	t.Dead = true
-	schedList.Dirty = true
-	schedByKey[key] = nil
-	if not schedStepping then SchedCompact() end
-end
-
 local GLOW_UPDATE_INTERVAL = 1 / 30
 local GLOW_VISIBILITY_INTERVAL = 0.25
 local GLOW_IDLE_POLL = 0.4
@@ -1451,7 +1380,7 @@ local function StartNeonLoop(target)
 	if GlowTargetSet[target] then return end
 	local isStroke = pcall(GetColorProp, target)
 	local propName = isStroke and "Color" or "BackgroundColor3"
-	if true then -- glow animation removed: static accent only
+	if true then
 		target[propName] = KazeUI.GlowColor
 		local known = false
 		for i = 1, #FrozenGlow do
@@ -1470,7 +1399,7 @@ local function StartNeonLoop(target)
 end
 
 function KazeUI:AddGlowHalo(hostFrame, cornerRadius)
-	do return nil end -- halo glow removed
+	do return nil end
 	local halo = Instance.new("Frame")
 	halo.Name = "GlowHalo"
 	halo.BackgroundTransparency = 1
@@ -1497,16 +1426,9 @@ function KazeUI:AddGlowHalo(hostFrame, cornerRadius)
 		table.insert(rings, {Instance = ring, BaseTransparency = def.BaseTransparency, IntensityBoost = def.IntensityBoost})
 	end
 
-	if KazeUI.PerformanceMode then
-		for _, r in ipairs(rings) do r.Instance.Color = KazeUI.GlowColor end
-		TrackDestroy(halo)
-		table.insert(FrozenGlow, {Target = halo, HaloRings = rings})
-	else
-		GlowTargetSet[halo] = true
-		TrackDestroy(halo)
-		table.insert(KazeUI.GlowElements, {Target = halo, HaloRings = rings})
-		GlowWake()
-	end
+	for _, r in ipairs(rings) do r.Instance.Color = KazeUI.GlowColor end
+	TrackDestroy(halo)
+	table.insert(FrozenGlow, {Target = halo, HaloRings = rings})
 	return halo
 end
 
@@ -1593,8 +1515,6 @@ function KazeUI:SetGlowRainbow()
 	KazeUI.GlowRainbow = false
 end
 
--- Performance Mode is now the ONLY mode and is always on. This stays as a harmless no-op so older
--- scripts that still call SetPerformanceMode(true/false) don't error.
 function KazeUI:SetPerformanceMode(_)
 	KazeUI.PerformanceMode = true
 	return true
@@ -1605,7 +1525,7 @@ local function ShutdownRuntime()
 	if cameraChangedConn then cameraChangedConn:Disconnect() cameraChangedConn = nil end
 	if cameraLockWatchdogConn then cameraLockWatchdogConn:Disconnect() cameraLockWatchdogConn = nil end
 	if cameraLockFocusConn then cameraLockFocusConn:Disconnect() cameraLockFocusConn = nil end
-	ForceUnlockCamera() -- never leave the player's movement/camera locked out after shutdown
+	ForceUnlockCamera()
 	if glowPoll then
 		task.cancel(glowPoll)
 		glowPoll = nil
@@ -1619,27 +1539,6 @@ local function ShutdownRuntime()
 end
 KazeUI._Shutdown = ShutdownRuntime
 ScreenGui.Destroying:Connect(ShutdownRuntime)
-
-local RGB_TITLE_INTERVAL = 1 / 24
-local RGBTitles = {}
-
-local function RGBTitleStep()
-	local n = #RGBTitles
-	if n == 0 then return false end
-	local color = Color3.fromHSV((tick() % 4) / 4, 0.8, 1)
-	for i = n, 1, -1 do
-		local e = RGBTitles[i]
-		local label = e.Label
-		if label and label.Parent then
-			label.TextColor3 = color
-			local icon = e.Icon
-			if icon and icon.Parent then icon.ImageColor3 = color end
-		else
-			table.remove(RGBTitles, i)
-		end
-	end
-	if #RGBTitles == 0 then return false end
-end
 
 local MAX_ACTIVE_NOTIFS = 12
 local ActiveNotifs = {}
@@ -1740,15 +1639,8 @@ function KazeUI:Notify(config)
 	titleLab.TextXAlignment = Enum.TextXAlignment.Left
 	titleLab.TextWrapped = true
 
-	local rgbEntry = nil
 	if isRGBTitle then
-		if KazeUI.PerformanceMode then
-			titleLab.TextColor3 = KazeUI.GlowColor
-		else
-			rgbEntry = {Label = titleLab, Icon = iconLabel}
-			table.insert(RGBTitles, rgbEntry)
-			SchedAdd("rgbtitles", RGBTitleStep, RGB_TITLE_INTERVAL)
-		end
+		titleLab.TextColor3 = KazeUI.GlowColor
 	elseif typeof(titleColor) == "Color3" then
 		titleLab.TextColor3 = titleColor
 	else
@@ -1849,12 +1741,6 @@ function KazeUI:Notify(config)
 		if outTween then outTween:Cancel() outTween = nil end
 		if shrinkTween then shrinkTween:Cancel() shrinkTween = nil end
 		StopNeonLoop(progressBar)
-		if rgbEntry then
-			for i = #RGBTitles, 1, -1 do
-				if RGBTitles[i] == rgbEntry then table.remove(RGBTitles, i) break end
-			end
-			rgbEntry = nil
-		end
 		for i = #ActiveNotifs, 1, -1 do
 			if ActiveNotifs[i] == registryEntry then table.remove(ActiveNotifs, i) break end
 		end
@@ -1956,85 +1842,7 @@ function KazeUI._RevealElement(frame)
 	task.defer(adjust)
 end
 
-local TWEEN_CASCADE = TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local CASCADE_STAGGER = 0.06
-local CASCADE_RISE = 26
-
-local CascadeState = setmetatable({}, {__mode = "k"})
-local CASCADE_MAX_CHILDREN = 14
-
-local function CancelCascade(container)
-	local st = CascadeState[container]
-	if not st then return end
-	CascadeState[container] = nil
-	st.Cancelled = true
-	if st.Thread then
-		pcall(task.cancel, st.Thread)
-		st.Thread = nil
-	end
-	if st.Cleanup then
-		pcall(task.cancel, st.Cleanup)
-		st.Cleanup = nil
-	end
-	for _, item in ipairs(st.Items) do
-		if item.Tween then item.Tween:Cancel() end
-		local child = item.Child
-		if child.Parent and child.Position ~= item.Pos then
-			child.Position = item.Pos
-		end
-	end
-end
-
-local function AnimateComponentsIn(container)
-	if not container then return end
-	CancelCascade(container)
-	if KazeUI.PerformanceMode then return end
-
-	local limit = container.AbsoluteSize.Y
-	if limit <= 0 then limit = 600 end
-	limit = limit + 60
-	local acc = 0
-	local items = {}
-	for _, child in ipairs(container:GetChildren()) do
-		if child:IsA("GuiObject") and child.Visible then
-			items[#items + 1] = {Child = child, Pos = child.Position}
-			local h = child.AbsoluteSize.Y
-			if h < 30 then h = math.max(30, child.Size.Y.Offset) end
-			acc = acc + h + 5
-			if acc > limit or #items >= CASCADE_MAX_CHILDREN then break end
-		end
-	end
-	if #items == 0 then return end
-
-	local st = {Items = items, Cancelled = false}
-	CascadeState[container] = st
-
-	for _, item in ipairs(items) do
-		local p = item.Pos
-		item.Child.Position = UDim2.new(p.X.Scale, p.X.Offset, p.Y.Scale, p.Y.Offset - CASCADE_RISE)
-	end
-
-	local t0 = os.clock()
-	st.Thread = task.spawn(function()
-		for i, item in ipairs(items) do
-			local wait = t0 + (i - 1) * CASCADE_STAGGER - os.clock()
-			if wait > 0 then task.wait(wait) end
-			if st.Cancelled then return end
-			local child = item.Child
-			if child.Parent then
-				local tw = TweenService:Create(child, TWEEN_CASCADE, {Position = item.Pos})
-				item.Tween = tw
-				tw:Play()
-			end
-		end
-		st.Thread = nil
-	end)
-
-	st.Cleanup = task.delay((#items - 1) * CASCADE_STAGGER + TWEEN_CASCADE.Time + 0.1, function()
-		st.Cleanup = nil
-		if CascadeState[container] == st then CascadeState[container] = nil end
-	end)
-end
+local function AnimateComponentsIn() end
 
 local PlayerHub = {Subs = {}, Count = 0, Pending = false, Conns = nil, Names = nil, Icons = nil, Leaving = setmetatable({}, {__mode = "k"})}
 
@@ -2119,20 +1927,12 @@ local function WirePlayerListRefresh(ownerInst, refreshFn, withIcons, interval)
 	PlayerHub.Subscribe(ownerInst, refreshFn, withIcons and true or false)
 end
 
--- Filtered, LIVE player list for dropdowns / box dropdowns.
---   PlayerList = true
---   PlayerFilter = function(player) return <true to list this player> end   (e.g. only injured players)
---   PlayerWatch  = { "RLGL_HitTracker" }  -- attributes whose changes re-run the filter
---   IncludeSelf  = false (default), EmptyText = "None"
--- Players are added when the filter starts passing and removed when it stops (or they leave); each
--- row shows the avatar headshot (box dropdown) + player name. Event driven: no polling loop, and the
--- dropdown only rebuilds when the resulting list actually changed.
 local function WireFilteredPlayerList(ownerInst, refreshFn, withIcons, popts)
 	local filter = popts.Filter
 	local watch = type(popts.Watch) == "table" and popts.Watch or {}
 	local includeSelf = popts.IncludeSelf == true
 	local emptyText = tostring(popts.EmptyText or "None")
-	local conns = {}      -- connection groups per player
+	local conns = {}
 	local pending = false
 	local lastKey = nil
 	local dead = false
@@ -2166,7 +1966,7 @@ local function WireFilteredPlayerList(ownerInst, refreshFn, withIcons, popts)
 		pending = false
 		if dead or not ownerInst.Parent then return end
 		local list, key = build()
-		if not force and key == lastKey then return end -- nothing changed: no rebuild
+		if not force and key == lastKey then return end
 		lastKey = key
 		pcall(refreshFn, list)
 	end
@@ -2198,7 +1998,7 @@ local function WireFilteredPlayerList(ownerInst, refreshFn, withIcons, popts)
 	local addConn = Players.PlayerAdded:Connect(function(plr) watchPlayer(plr) schedule() end)
 	local remConn = Players.PlayerRemoving:Connect(function(plr)
 		unwatchPlayer(plr)
-		-- the leaving player is still in GetPlayers() during this event: rebuild after they are gone
+
 		task.delay(0, schedule)
 	end)
 
@@ -2212,7 +2012,6 @@ local function WireFilteredPlayerList(ownerInst, refreshFn, withIcons, popts)
 	push(true)
 end
 
--- builds the popts table from a dropdown config table (nil when no filter/watch was given)
 local function PlayerOptsFromConfig(cfg)
 	if type(cfg) ~= "table" then return nil end
 	if typeof(cfg.PlayerFilter) ~= "function" then return nil end
@@ -2435,10 +2234,7 @@ local function CreateDropdown(parentFrame, title, options, defaultOption, callba
 
 	local function Refresh(newOptions)
 		local nextOptions = type(newOptions) == "table" and newOptions or {}
-		-- Skip destroying/recreating every option button when the content hasn't
-		-- actually changed (e.g. a player-list refresh firing with no real
-		-- change, or "Refresh" clicked twice) -- this used to unconditionally
-		-- rebuild the whole list every single call.
+
 		if not itemsStale and OptionListUnchanged(nextOptions) then
 			options = nextOptions
 			return
@@ -2657,10 +2453,6 @@ local function CreateBoxDropdown(parentFrame, title, options, defaultOption, cal
 	if searchBarEnabled == nil then searchBarEnabled = true end
 	local searchQuery = ""
 
-	-- An option can be: a string, a Tool instance (name + the tool's own icon),
-	-- or a table { Text = "...", Icon = <anything FormatImage accepts> } /
-	-- { Text = "...", Tool = <Tool instance or tool name> } /
-	-- { Text = "...", Icon = { Avatar = <player/userId/name> } }.
 	local toolSpecCache = setmetatable({}, {__mode = "k"})
 	local function OptionText(opt)
 		if typeof(opt) == "Instance" then return tostring(opt.Name) end
@@ -2673,12 +2465,11 @@ local function CreateBoxDropdown(parentFrame, title, options, defaultOption, cal
 		return tostring(opt)
 	end
 	local function OptionIcon(opt)
-		if typeof(opt) == "Instance" then return opt end -- a Tool used directly as an option
+		if typeof(opt) == "Instance" then return opt end
 		if type(opt) == "table" then
 			if opt.Icon ~= nil then return opt.Icon end
 			if opt.Tool ~= nil then
-				-- cached wrapper so the same option keeps the same icon spec between
-				-- refreshes (the unchanged-list check compares icon specs by reference)
+
 				local wrap = toolSpecCache[opt]
 				if not wrap then
 					wrap = {Tool = opt.Tool, Container = opt.Container}
@@ -2860,11 +2651,8 @@ local function CreateBoxDropdown(parentFrame, title, options, defaultOption, cal
 	gridLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
 	gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
-	-- Finds the Tool an icon spec points at: a Tool instance, or { Tool = Tool | "Name" }.
-	-- Names are looked up in the backpack, the character, StarterGear, then (recursively)
-	-- in spec.Container (if given) and ReplicatedStorage.
 	local function FindToolForIcon(iconSpec)
-		-- plain strings/numbers are normal icon names or asset ids, never tool names
+
 		if type(iconSpec) ~= "table" and typeof(iconSpec) ~= "Instance" then return nil end
 		local t = iconSpec
 		if type(iconSpec) == "table" then t = iconSpec.Tool end
@@ -2889,7 +2677,6 @@ local function CreateBoxDropdown(parentFrame, title, options, defaultOption, cal
 		return nil
 	end
 
-	-- Fallback when a tool has no TextureId (most game weapons): render its handle in a tiny viewport.
 	local function BuildToolViewport(iconImg, tool)
 		local source = tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart", true)
 		if not source then return false end
@@ -3027,11 +2814,9 @@ local function CreateBoxDropdown(parentFrame, title, options, defaultOption, cal
 
 	local function Refresh(newOptions)
 		local nextOptions = type(newOptions) == "table" and newOptions or options
-		-- Same idea as the plain Dropdown's Refresh: skip the destroy/rebuild
-		-- of every box when the option list (text + icon) hasn't actually changed.
+
 		if not itemsStale and nextOptions == options then
-			-- caller passed no real new list (fell back to the existing `options`
-			-- reference above) -- definitely nothing changed, nothing to do
+
 			return
 		elseif not itemsStale and BoxOptionListUnchanged(nextOptions) then
 			options = nextOptions
@@ -3075,7 +2860,7 @@ local function CreateBoxDropdown(parentFrame, title, options, defaultOption, cal
 				iconImg.ScaleType = Enum.ScaleType.Fit
 				iconImg.Parent = box
 				KazeUI:OnThemeChanged(iconImg, function(t)
-					-- avatar / tool pictures keep their real colors instead of being tinted to the text color
+
 					if iconImg:GetAttribute("KazeFullColor") then
 						iconImg.ImageColor3 = Color3.new(1, 1, 1)
 					else
@@ -4123,9 +3908,6 @@ local function CreateSliderInput(parentFrame, title, min, max, default, callback
 	max = tonumber(max) or 100
 	default = tonumber(default) or min
 
-	-- Decimal support (e.g. Min = 0.1, Max = 0.9): the step and the number of shown decimals are
-	-- worked out from the numbers you pass (0.1 -> step 0.1, 1 decimal), or set them yourself
-	-- with Increment = 0.05 / Decimals = 2. Whole-number sliders behave exactly as before.
 	local function countDecimals(n)
 		local str = string.format("%.6f", n)
 		str = string.gsub(str, "0+$", "")
@@ -4141,7 +3923,7 @@ local function CreateSliderInput(parentFrame, title, min, max, default, callback
 		v = math.clamp(v, min, max)
 		v = min + math.floor((v - min) / step + 0.5) * step
 		v = math.clamp(v, min, max)
-		-- strip floating-point noise (0.30000000000000004 -> 0.3)
+
 		return tonumber(string.format("%." .. decimalPlaces .. "f", v))
 	end
 	local function fmt(v)
@@ -5053,22 +4835,18 @@ CreateCollapsibleSection = function(parentFrame, titleArg, currentDepth)
 	sectionWrapper.AutomaticSize = Enum.AutomaticSize.Y
 	sectionWrapper.Parent = parentFrame
 
+	local description = type(titleArg) == "table" and titleArg.Description or nil
+	local iconId = type(titleArg) == "table" and titleArg.Icon or "layers"
+
 	local sectionBox = Instance.new("Frame")
 	sectionBox.Name = "CollapsibleSection_" .. title
 	sectionBox.AnchorPoint = Vector2.new(0.5, 0)
 	sectionBox.Position = UDim2.new(0.5, 0, 0, 0)
 	sectionBox.Size = UDim2.new(0.95, 0, 0, 0)
+	sectionBox.BackgroundTransparency = 1
 	sectionBox.BorderSizePixel = 0
 	sectionBox.Parent = sectionWrapper
 	sectionBox.AutomaticSize = Enum.AutomaticSize.Y
-
-	Instance.new("UICorner", sectionBox).CornerRadius = UDim.new(0, 14)
-	KazeUI:AddPanel(sectionBox, 0.02)
-
-	local boxStroke = Instance.new("UIStroke", sectionBox)
-	boxStroke.Thickness = 1.8
-	boxStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	KazeUI:RegisterBorder(boxStroke)
 
 	local boxLayout = Instance.new("UIListLayout", sectionBox)
 	boxLayout.SortOrder = Enum.SortOrder.LayoutOrder
@@ -5077,34 +4855,66 @@ CreateCollapsibleSection = function(parentFrame, titleArg, currentDepth)
 
 	local headerFrame = Instance.new("Frame")
 	headerFrame.Name = "Header"
-	headerFrame.Size = UDim2.new(1, 0, 0, 36)
-	headerFrame.BackgroundTransparency = 1
+	headerFrame.Size = UDim2.new(1, 0, 0, description and 50 or 44)
+	headerFrame.BorderSizePixel = 0
 	headerFrame.LayoutOrder = 1
 	headerFrame.Parent = sectionBox
-	Instance.new("UICorner", headerFrame).CornerRadius = UDim.new(0, 14)
+	Instance.new("UICorner", headerFrame).CornerRadius = UDim.new(0, 12)
+	KazeUI:AddPanel(headerFrame, 0.03)
 
-	local accentLine = Instance.new("Frame", headerFrame)
-	accentLine.Size = UDim2.new(0, 3, 0, 16)
-	accentLine.Position = UDim2.new(0, 12, 0.5, -8)
-	accentLine.BorderSizePixel = 0
-	accentLine.BackgroundColor3 = KazeUI.CurrentTheme.MutedText
-	Instance.new("UICorner", accentLine).CornerRadius = UDim.new(1, 0)
+	local boxStroke = Instance.new("UIStroke", headerFrame)
+	boxStroke.Thickness = 1
+	boxStroke.Transparency = 0.55
+	boxStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	KazeUI:RegisterBorder(boxStroke)
 
-	KazeUI:OnThemeChanged(accentLine, function(t)
-		if not isOpen then accentLine.BackgroundColor3 = t.MutedText end
-	end)
+	local iconTile = Instance.new("Frame")
+	iconTile.AnchorPoint = Vector2.new(0, 0.5)
+	iconTile.Position = UDim2.new(0, 12, 0.5, 0)
+	iconTile.Size = UDim2.fromOffset(28, 28)
+	iconTile.BackgroundColor3 = KazeUI._PillBlue
+	iconTile.BackgroundTransparency = 0.84
+	iconTile.BorderSizePixel = 0
+	iconTile.Parent = headerFrame
+	Instance.new("UICorner", iconTile).CornerRadius = UDim.new(0, 8)
+
+	local tileIcon = Instance.new("ImageLabel")
+	tileIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+	tileIcon.Position = UDim2.fromScale(0.5, 0.5)
+	tileIcon.Size = UDim2.fromOffset(16, 16)
+	tileIcon.BackgroundTransparency = 1
+	tileIcon.Image = FormatImage(iconId)
+	tileIcon.ImageColor3 = Color3.fromRGB(96, 165, 250)
+	tileIcon.ScaleType = Enum.ScaleType.Fit
+	tileIcon.Parent = iconTile
 
 	local titleLabel = Instance.new("TextLabel")
-	titleLabel.Size = UDim2.new(1, -34, 1, 0)
-	titleLabel.Position = UDim2.fromOffset(22, 0)
+	titleLabel.AnchorPoint = Vector2.new(0, 0.5)
+	titleLabel.Size = UDim2.new(1, -100, 0, 18)
+	titleLabel.Position = UDim2.new(0, 52, 0.5, description and -8 or 0)
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.Text = title
 	titleLabel.Font = Enum.Font.GothamBold
-	titleLabel.TextSize = 15
+	titleLabel.TextSize = 14
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	titleLabel.Parent = headerFrame
 	KazeUI:RegisterText(titleLabel, false)
+
+	if description then
+		local descLabel = Instance.new("TextLabel")
+		descLabel.AnchorPoint = Vector2.new(0, 0.5)
+		descLabel.Size = UDim2.new(1, -100, 0, 14)
+		descLabel.Position = UDim2.new(0, 52, 0.5, 10)
+		descLabel.BackgroundTransparency = 1
+		descLabel.Text = tostring(description)
+		descLabel.Font = Enum.Font.Gotham
+		descLabel.TextSize = 11
+		descLabel.TextXAlignment = Enum.TextXAlignment.Left
+		descLabel.TextTruncate = Enum.TextTruncate.AtEnd
+		descLabel.Parent = headerFrame
+		KazeUI:RegisterText(descLabel, true)
+	end
 
 	local arrowIcon = Instance.new("ImageLabel")
 	arrowIcon.AnchorPoint = Vector2.new(1, 0.5)
@@ -5127,6 +4937,16 @@ CreateCollapsibleSection = function(parentFrame, titleArg, currentDepth)
 	contentClipper.LayoutOrder = 3
 	contentClipper.Parent = sectionBox
 
+	local treeLine = Instance.new("Frame")
+	treeLine.Name = "TreeLine"
+	treeLine.Position = UDim2.new(0, 14, 0, 2)
+	treeLine.Size = UDim2.new(0, 2, 1, -8)
+	treeLine.BorderSizePixel = 0
+	treeLine.BackgroundColor3 = KazeUI._PillBlue
+	treeLine.BackgroundTransparency = 0.55
+	treeLine.Parent = contentClipper
+	Instance.new("UICorner", treeLine).CornerRadius = UDim.new(1, 0)
+
 	local sectionContent = Instance.new("Frame")
 	sectionContent.Name = "Content"
 	sectionContent.Size = UDim2.new(1, 0, 0, 0)
@@ -5143,7 +4963,7 @@ CreateCollapsibleSection = function(parentFrame, titleArg, currentDepth)
 	local contentPadding = Instance.new("UIPadding", sectionContent)
 	contentPadding.PaddingTop = UDim.new(0, 6)
 	contentPadding.PaddingBottom = UDim.new(0, 8)
-	contentPadding.PaddingLeft = UDim.new(0, 5)
+	contentPadding.PaddingLeft = UDim.new(0, 24)
 	contentPadding.PaddingRight = UDim.new(0, 5)
 
 	local toggleDetector = Instance.new("TextButton")
@@ -5186,30 +5006,24 @@ CreateCollapsibleSection = function(parentFrame, titleArg, currentDepth)
 				Rotation = 0,
 				ImageColor3 = KazeUI.CurrentTheme.Text
 			}):Play()
-			StartNeonLoop(boxStroke)
-			StartNeonLoop(accentLine)
+			TweenService:Create(boxStroke, TWEEN_COLLAPSE, {Color = KazeUI._PillBlue, Transparency = 0.2}):Play()
 			KazeUI._RevealElement(sectionWrapper)
 		else
 			TweenService:Create(arrowIcon, TWEEN_COLLAPSE, {
 				Rotation = -90,
 				ImageColor3 = KazeUI.CurrentTheme.MutedText
 			}):Play()
-			TweenService:Create(accentLine, TWEEN_COLLAPSE, {
-				BackgroundColor3 = KazeUI.CurrentTheme.MutedText
-			}):Play()
-			StopNeonLoop(boxStroke)
-			StopNeonLoop(accentLine)
-			boxStroke.Color = KazeUI.CurrentTheme.Border
-			accentLine.BackgroundColor3 = KazeUI.CurrentTheme.MutedText
+			TweenService:Create(boxStroke, TWEEN_COLLAPSE, {Color = KazeUI.CurrentTheme.Border, Transparency = 0.55}):Play()
 		end
 	end
 
 	toggleDetector.MouseEnter:Connect(function()
-		if activeDialogsCount > 0 then return end
-		TweenService:Create(headerFrame, TWEEN_HOVER_SLOW, {BackgroundColor3 = KazeUI.GetColor(0.04), BackgroundTransparency = 0.4}):Play()
+		if activeDialogsCount > 0 or isOpen then return end
+		TweenService:Create(boxStroke, TWEEN_HOVER_SLOW, {Transparency = 0.2}):Play()
 	end)
 	toggleDetector.MouseLeave:Connect(function()
-		TweenService:Create(headerFrame, TWEEN_HOVER_SLOW, {BackgroundTransparency = 1}):Play()
+		if isOpen then return end
+		TweenService:Create(boxStroke, TWEEN_HOVER_SLOW, {Transparency = 0.55}):Play()
 	end)
 
 	BindPressAnimation(toggleDetector,
@@ -5270,7 +5084,8 @@ CreateGroupBox = function(parentFrame, titleArg, currentDepth, depthOverride)
 	KazeUI:AddPanel(groupFrame, 0.015 + (currentDepth * 0.008))
 
 	local stroke = Instance.new("UIStroke", groupFrame)
-	stroke.Thickness = math.max(1.2, 1.8 - (currentDepth - 1) * 0.15)
+	stroke.Thickness = 1
+	stroke.Transparency = 0.55
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	KazeUI:RegisterBorder(stroke)
 
@@ -5281,38 +5096,39 @@ CreateGroupBox = function(parentFrame, titleArg, currentDepth, depthOverride)
 
 	local header = Instance.new("Frame")
 	header.Name = "Header"
-	header.Size = UDim2.new(1, 0, 0, 36)
+	header.Size = UDim2.new(1, 0, 0, 34)
 	header.BackgroundTransparency = 1
 	header.LayoutOrder = 1
 	header.Parent = groupFrame
-	Instance.new("UICorner", header).CornerRadius = UDim.new(0, cornerRadius)
 
-	local accentLine = Instance.new("Frame", header)
-	accentLine.Size = UDim2.new(0, 3, 0, 16)
-	accentLine.Position = UDim2.new(0, 12, 0.5, -8)
-	accentLine.BorderSizePixel = 0
-	accentLine.BackgroundColor3 = KazeUI.CurrentTheme.MutedText
-	Instance.new("UICorner", accentLine).CornerRadius = UDim.new(1, 0)
-
-	KazeUI:OnThemeChanged(accentLine, function(t)
-		if not isOpen then accentLine.BackgroundColor3 = t.MutedText end
-	end)
+	local chip = Instance.new("Frame")
+	chip.Name = "Chip"
+	chip.AnchorPoint = Vector2.new(0, 0.5)
+	chip.Position = UDim2.new(0, 10, 0.5, 0)
+	chip.Size = UDim2.fromOffset(0, 20)
+	chip.AutomaticSize = Enum.AutomaticSize.X
+	chip.BackgroundColor3 = KazeUI._PillBlue
+	chip.BackgroundTransparency = 0.84
+	chip.BorderSizePixel = 0
+	chip.Parent = header
+	Instance.new("UICorner", chip).CornerRadius = UDim.new(1, 0)
+	local chipPad = Instance.new("UIPadding", chip)
+	chipPad.PaddingLeft = UDim.new(0, 10)
+	chipPad.PaddingRight = UDim.new(0, 10)
 
 	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, -34, 1, 0)
-	label.Position = UDim2.fromOffset(22, 0)
+	label.Size = UDim2.new(0, 0, 1, 0)
+	label.AutomaticSize = Enum.AutomaticSize.X
 	label.BackgroundTransparency = 1
-	label.Text = title
+	label.Text = string.upper(title)
 	label.Font = Enum.Font.GothamBold
-	label.TextSize = math.max(10, 14 - (currentDepth - 1))
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.TextTruncate = Enum.TextTruncate.AtEnd
-	label.Parent = header
-	KazeUI:RegisterText(label, false)
+	label.TextSize = 11
+	label.TextColor3 = Color3.fromRGB(96, 165, 250)
+	label.Parent = chip
 
 	local arrowIcon = Instance.new("ImageLabel")
 	arrowIcon.AnchorPoint = Vector2.new(1, 0.5)
-	arrowIcon.Position = UDim2.new(1, -16, 0.5, 0)
+	arrowIcon.Position = UDim2.new(1, -14, 0.5, 0)
 	arrowIcon.Size = UDim2.fromOffset(16, 16)
 	arrowIcon.BackgroundTransparency = 1
 	arrowIcon.Image = "rbxassetid://6031091004"
@@ -5386,30 +5202,24 @@ CreateGroupBox = function(parentFrame, titleArg, currentDepth, depthOverride)
 				Rotation = 0,
 				ImageColor3 = KazeUI.CurrentTheme.Text
 			}):Play()
-			StartNeonLoop(stroke)
-			StartNeonLoop(accentLine)
+			TweenService:Create(stroke, TWEEN_COLLAPSE, {Color = KazeUI._PillBlue, Transparency = 0.3}):Play()
 			KazeUI._RevealElement(wrapper)
 		else
 			TweenService:Create(arrowIcon, TWEEN_COLLAPSE, {
 				Rotation = -90,
 				ImageColor3 = KazeUI.CurrentTheme.MutedText
 			}):Play()
-			TweenService:Create(accentLine, TWEEN_COLLAPSE, {
-				BackgroundColor3 = KazeUI.CurrentTheme.MutedText
-			}):Play()
-			StopNeonLoop(stroke)
-			StopNeonLoop(accentLine)
-			stroke.Color = KazeUI.CurrentTheme.Border
-			accentLine.BackgroundColor3 = KazeUI.CurrentTheme.MutedText
+			TweenService:Create(stroke, TWEEN_COLLAPSE, {Color = KazeUI.CurrentTheme.Border, Transparency = 0.55}):Play()
 		end
 	end
 
 	toggleDetector.MouseEnter:Connect(function()
-		if activeDialogsCount > 0 then return end
-		TweenService:Create(header, TWEEN_HOVER_SLOW, {BackgroundColor3 = KazeUI.GetColor(0.04), BackgroundTransparency = 0.4}):Play()
+		if activeDialogsCount > 0 or isOpen then return end
+		TweenService:Create(stroke, TWEEN_HOVER_SLOW, {Transparency = 0.25}):Play()
 	end)
 	toggleDetector.MouseLeave:Connect(function()
-		TweenService:Create(header, TWEEN_HOVER_SLOW, {BackgroundTransparency = 1}):Play()
+		if isOpen then return end
+		TweenService:Create(stroke, TWEEN_HOVER_SLOW, {Transparency = 0.55}):Play()
 	end)
 
 	toggleDetector.MouseButton1Down:Connect(function()
@@ -5437,10 +5247,7 @@ CreateGroupBox = function(parentFrame, titleArg, currentDepth, depthOverride)
 	AttachElementsToAPI(groupPublic, container, currentDepth + 1)
 
 	function groupPublic:SetText(newText)
-		if header then
-			local lbl = header:FindFirstChildOfClass("TextLabel")
-			if lbl then lbl.Text = tostring(newText) end
-		end
+		label.Text = string.upper(tostring(newText))
 	end
 
 	groupPublic.SetVisible = ElementSetVisible
@@ -5451,255 +5258,11 @@ end
 local function BuildWindow(config)
 	config = config or {}
 
-	local LoadingScreen = Instance.new("Frame")
-	LoadingScreen.Name = "KazeLoadingScreen"
-	LoadingScreen.Size = UDim2.fromScale(1, 1)
-	LoadingScreen.BackgroundColor3 = Color3.fromRGB(6, 6, 8)
-	LoadingScreen.BackgroundTransparency = 1
-	LoadingScreen.BorderSizePixel = 0
-	LoadingScreen.ZIndex = 500
-	LoadingScreen.Parent = ScreenGui
-
-	local backdropGradient = Instance.new("UIGradient", LoadingScreen)
-	backdropGradient.Rotation = 90
-	backdropGradient.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(15, 15, 19)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(6, 6, 8)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(3, 3, 4)),
-	})
-
-	local loadCard = Instance.new("Frame", LoadingScreen)
-	loadCard.Name = "Card"
-	loadCard.AnchorPoint = Vector2.new(0.5, 0.5)
-	loadCard.Position = UDim2.fromScale(0.5, 0.5)
-	loadCard.Size = UDim2.fromOffset(300, 196)
-	loadCard.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
-	loadCard.BackgroundTransparency = 1
-	loadCard.BorderSizePixel = 0
-	loadCard.ZIndex = 501
-	Instance.new("UICorner", loadCard).CornerRadius = UDim.new(0, 20)
-
-	local cardScale = Instance.new("UIScale", loadCard)
-	cardScale.Scale = 0.9
-
-	local cardStroke = Instance.new("UIStroke", loadCard)
-	cardStroke.Thickness = 1.4
-	cardStroke.Transparency = 1
-	cardStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	cardStroke.Color = KazeUI.GlowColor
-	StartNeonLoop(cardStroke)
-
-	local loadHalo = KazeUI:AddGlowHalo(loadCard, UDim.new(0, 20))
-
-	local spinnerRing = Instance.new("Frame", loadCard)
-	spinnerRing.AnchorPoint = Vector2.new(0.5, 0.5)
-	spinnerRing.Position = UDim2.new(0.5, 0, 0, 52)
-	spinnerRing.Size = UDim2.fromOffset(68, 68)
-	spinnerRing.BackgroundTransparency = 1
-	spinnerRing.ZIndex = 501
-	Instance.new("UICorner", spinnerRing).CornerRadius = UDim.new(1, 0)
-
-	local spinnerStroke = Instance.new("UIStroke", spinnerRing)
-	spinnerStroke.Thickness = 2
-	spinnerStroke.Transparency = 1
-	spinnerStroke.Color = KazeUI.GlowColor
-	spinnerStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	StartNeonLoop(spinnerStroke)
-
-	local spinnerGradient = Instance.new("UIGradient", spinnerStroke)
-	spinnerGradient.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0),
-		NumberSequenceKeypoint.new(0.55, 0.55),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-
-	local spinnerTween = TweenService:Create(spinnerRing, TWEEN_LOAD_SPIN, {Rotation = 360})
-	spinnerTween:Play()
-
-	local loadLogo = Instance.new("ImageLabel", loadCard)
-	loadLogo.AnchorPoint = Vector2.new(0.5, 0.5)
-	loadLogo.Position = UDim2.new(0.5, 0, 0, 52)
-	loadLogo.Size = UDim2.fromOffset(44, 44)
-	loadLogo.BackgroundTransparency = 1
-	loadLogo.ImageTransparency = 1
-	loadLogo.Image = FormatImage(config.Icon or "house")
-	loadLogo.ZIndex = 502
-
-	local logoScale = Instance.new("UIScale", loadLogo)
-	local logoPulseTween = TweenService:Create(logoScale, TWEEN_LOAD_PULSE, {Scale = 1.08})
-	logoPulseTween:Play()
-
-	local loadTitle = Instance.new("TextLabel", loadCard)
-	loadTitle.AnchorPoint = Vector2.new(0.5, 0.5)
-	loadTitle.Position = UDim2.new(0.5, 0, 0, 100)
-	loadTitle.Size = UDim2.fromOffset(260, 20)
-	loadTitle.BackgroundTransparency = 1
-	loadTitle.TextTransparency = 1
-	loadTitle.Text = tostring(config.Title or "Loading")
-	loadTitle.Font = Enum.Font.GothamBold
-	loadTitle.TextSize = 16
-	loadTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
-	loadTitle.ZIndex = 501
-
-	local subtitleBits = {}
-	if config.Author and tostring(config.Author) ~= "" then table.insert(subtitleBits, tostring(config.Author)) end
-	if config.Version and tostring(config.Version) ~= "" then table.insert(subtitleBits, tostring(config.Version)) end
-
-	local loadSubtitle = Instance.new("TextLabel", loadCard)
-	loadSubtitle.AnchorPoint = Vector2.new(0.5, 0.5)
-	loadSubtitle.Position = UDim2.new(0.5, 0, 0, 119)
-	loadSubtitle.Size = UDim2.fromOffset(260, 14)
-	loadSubtitle.BackgroundTransparency = 1
-	loadSubtitle.TextTransparency = 1
-	loadSubtitle.Text = #subtitleBits > 0 and table.concat(subtitleBits, "   •   ") or ""
-	loadSubtitle.Font = Enum.Font.Gotham
-	loadSubtitle.TextSize = 10
-	loadSubtitle.TextColor3 = Color3.fromRGB(120, 120, 130)
-	loadSubtitle.ZIndex = 501
-
-	local labelText = Instance.new("TextLabel", loadCard)
-	labelText.AnchorPoint = Vector2.new(0, 0.5)
-	labelText.Position = UDim2.new(0.5, -120, 0, 143)
-	labelText.Size = UDim2.fromOffset(170, 14)
-	labelText.BackgroundTransparency = 1
-	labelText.TextTransparency = 1
-	labelText.Text = "Initializing"
-	labelText.Font = Enum.Font.Gotham
-	labelText.TextSize = 11
-	labelText.TextColor3 = Color3.fromRGB(150, 150, 160)
-	labelText.TextXAlignment = Enum.TextXAlignment.Left
-	labelText.ZIndex = 501
-
-	local percentText = Instance.new("TextLabel", loadCard)
-	percentText.AnchorPoint = Vector2.new(1, 0.5)
-	percentText.Position = UDim2.new(0.5, 120, 0, 143)
-	percentText.Size = UDim2.fromOffset(60, 14)
-	percentText.BackgroundTransparency = 1
-	percentText.TextTransparency = 1
-	percentText.Text = "0%"
-	percentText.Font = Enum.Font.GothamBold
-	percentText.TextSize = 12
-	percentText.TextColor3 = KazeUI.GlowColor
-	percentText.TextXAlignment = Enum.TextXAlignment.Right
-	percentText.ZIndex = 501
-
-	local barTrack = Instance.new("Frame", loadCard)
-	barTrack.AnchorPoint = Vector2.new(0.5, 0.5)
-	barTrack.Position = UDim2.new(0.5, 0, 0, 163)
-	barTrack.Size = UDim2.fromOffset(240, 6)
-	barTrack.BackgroundColor3 = Color3.fromRGB(32, 32, 37)
-	barTrack.BackgroundTransparency = 1
-	barTrack.BorderSizePixel = 0
-	barTrack.ZIndex = 501
-	Instance.new("UICorner", barTrack).CornerRadius = UDim.new(1, 0)
-
-	local barFill = Instance.new("Frame", barTrack)
-	barFill.Size = UDim2.new(0, 0, 1, 0)
-	barFill.BackgroundColor3 = KazeUI.GlowColor
-	barFill.BackgroundTransparency = 1
-	barFill.BorderSizePixel = 0
-	barFill.ClipsDescendants = true
-	barFill.ZIndex = 502
-	Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
-	StartNeonLoop(barFill)
-
-	local shimmer = Instance.new("Frame", barFill)
-	shimmer.Size = UDim2.new(0, 50, 1, 0)
-	shimmer.Position = UDim2.new(-0.3, 0, 0, 0)
-	shimmer.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	shimmer.BorderSizePixel = 0
-	shimmer.ZIndex = 503
-	local shimmerGradient = Instance.new("UIGradient", shimmer)
-	shimmerGradient.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.5, 0.65),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-
-	local shimmerTween = nil
-	if KazeUI.PerformanceMode then
-		shimmer.Visible = false
-	else
-		shimmerTween = TweenService:Create(shimmer, TWEEN_LOAD_SHIMMER, {Position = UDim2.new(1.1, 0, 0, 0)})
-		shimmerTween:Play()
-	end
-
-	TweenService:Create(LoadingScreen, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0}):Play()
-	TweenService:Create(loadCard, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0.04}):Play()
-	TweenService:Create(cardStroke, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Transparency = 0.35}):Play()
-	TweenService:Create(spinnerStroke, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Transparency = 0}):Play()
-	TweenService:Create(loadLogo, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {ImageTransparency = 0}):Play()
-	TweenService:Create(loadTitle, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {TextTransparency = 0}):Play()
-	TweenService:Create(loadSubtitle, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {TextTransparency = 0.15}):Play()
-	TweenService:Create(labelText, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {TextTransparency = 0}):Play()
-	TweenService:Create(percentText, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {TextTransparency = 0}):Play()
-	TweenService:Create(barTrack, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0}):Play()
-	TweenService:Create(barFill, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0}):Play()
-	TweenService:Create(cardScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
-
-	local lastPct, lastLabel = nil, nil
-	local lastProgressClock = 0
-	local barTween = nil
-	local loadingDone = false
-	KazeUI._IntroDone = false
+	local welcomeEnabled = config.Welcome ~= false
+	KazeUI._IntroDone = not welcomeEnabled
 	KazeUI._IntroQueue = nil
 
-	local function SetLoadingProgress(pct, label)
-		if loadingDone then return end
-		pct = math.clamp(pct, 0, 100)
-		label = tostring(label or "Loading")
-		if pct == lastPct and label == lastLabel then return end
-
-		local now = os.clock()
-		if pct < 100 and label == lastLabel and lastPct and (now - lastProgressClock) < 0.05 then return end
-		lastProgressClock = now
-
-		if pct ~= lastPct then
-			lastPct = pct
-			if barTween then barTween:Cancel() end
-			barTween = TweenService:Create(barFill, TWEEN_LOAD_BAR, {
-				Size = UDim2.new(pct / 100, 0, 1, 0)
-			})
-			barTween:Play()
-			percentText.Text = string.format("%d%%", math.floor(pct))
-		end
-		if label ~= lastLabel then
-			lastLabel = label
-			labelText.Text = label
-		end
-	end
-
-	local FADE_OUT = TWEEN_LOAD_FADE
-	local function FinishLoadingScreen()
-		if loadingDone then return end
-		SetLoadingProgress(100, "Ready")
-		loadingDone = true
-		task.wait(0.05)
-		local fade = TweenService:Create(LoadingScreen, FADE_OUT, {BackgroundTransparency = 1})
-		TweenService:Create(cardScale, FADE_OUT, {Scale = 0.92}):Play()
-		TweenService:Create(loadCard, FADE_OUT, {BackgroundTransparency = 1}):Play()
-		TweenService:Create(cardStroke, FADE_OUT, {Transparency = 1}):Play()
-		TweenService:Create(spinnerStroke, FADE_OUT, {Transparency = 1}):Play()
-		TweenService:Create(loadLogo, FADE_OUT, {ImageTransparency = 1}):Play()
-		TweenService:Create(loadTitle, FADE_OUT, {TextTransparency = 1}):Play()
-		TweenService:Create(loadSubtitle, FADE_OUT, {TextTransparency = 1}):Play()
-		TweenService:Create(labelText, FADE_OUT, {TextTransparency = 1}):Play()
-		TweenService:Create(percentText, FADE_OUT, {TextTransparency = 1}):Play()
-		TweenService:Create(barTrack, FADE_OUT, {BackgroundTransparency = 1}):Play()
-		TweenService:Create(barFill, FADE_OUT, {BackgroundTransparency = 1}):Play()
-		fade:Play()
-
-		task.wait(FADE_OUT.Time)
-
-		StopNeonLoop(cardStroke)
-		StopNeonLoop(spinnerStroke)
-		StopNeonLoop(barFill)
-		if loadHalo then StopNeonLoop(loadHalo) end
-		spinnerTween:Cancel()
-		logoPulseTween:Cancel()
-		if shimmerTween then shimmerTween:Cancel() end
-		if barTween then barTween:Cancel() barTween = nil end
-		LoadingScreen:Destroy()
+	local function FlushIntroQueue()
 		KazeUI._IntroDone = true
 		local queue = KazeUI._IntroQueue
 		if queue then
@@ -5711,59 +5274,132 @@ local function BuildWindow(config)
 	end
 
 	local preloadStarted = false
-	local preloadThread, timeoutThread = nil, nil
 	local function RunAssetPreload()
 		if preloadStarted then return end
 		preloadStarted = true
-
 		local assetList = {}
 		for assetId in pairs(KazeUI._PreloadSet) do
 			table.insert(assetList, assetId)
 		end
-
 		table.clear(KazeUI._PreloadSet)
-
-		local total = #assetList
-		if total == 0 then
-			FinishLoadingScreen()
-			return
-		end
-
-		SetLoadingProgress(50, "Loading assets")
-		local loaded = 0
-		local finished = false
-		local function safeFinish()
-			if finished then return end
-			finished = true
-
-			local me = coroutine.running()
-			if timeoutThread and timeoutThread ~= me then pcall(task.cancel, timeoutThread) end
-			if preloadThread and preloadThread ~= me then pcall(task.cancel, preloadThread) end
-			timeoutThread, preloadThread = nil, nil
-			FinishLoadingScreen()
-		end
-
-		preloadThread = task.spawn(function()
-			pcall(function()
-				ContentProvider:PreloadAsync(assetList, function()
-					loaded = loaded + 1
-					local pct = 50 + math.floor((loaded / total) * 50)
-					SetLoadingProgress(pct, "Loading assets")
-				end)
-			end)
-			safeFinish()
+		if #assetList == 0 then return end
+		task.spawn(function()
+			pcall(function() ContentProvider:PreloadAsync(assetList) end)
 		end)
-
-		timeoutThread = task.delay(2, safeFinish)
 	end
 
 	KazeUI._RunAssetPreload = RunAssetPreload
-	task.spawn(function()
-		task.wait(0.05)
-		RunAssetPreload()
-	end)
+	task.defer(RunAssetPreload)
 
-	SetLoadingProgress(8, "Initializing")
+	local function PlayWelcome(onReveal)
+		local holdTime = tonumber(config.WelcomeDuration) or 1.8
+		local fadeIn = TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		local fadeOut = TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+
+		local backdrop = Instance.new("Frame")
+		backdrop.Name = "KazeWelcome"
+		backdrop.Size = UDim2.fromScale(1, 1)
+		backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
+		backdrop.BackgroundTransparency = 1
+		backdrop.BorderSizePixel = 0
+		backdrop.ZIndex = 500
+		backdrop.Parent = ScreenGui
+
+		local card = Instance.new("Frame")
+		card.AnchorPoint = Vector2.new(0.5, 0.5)
+		card.Position = UDim2.fromScale(0.5, 0.5)
+		card.Size = UDim2.fromOffset(320, 152)
+		card.BackgroundColor3 = Color3.fromRGB(11, 11, 16)
+		card.BackgroundTransparency = 1
+		card.BorderSizePixel = 0
+		card.ZIndex = 501
+		card.Parent = backdrop
+		Instance.new("UICorner", card).CornerRadius = UDim.new(0, 20)
+
+		local cardScale = Instance.new("UIScale", card)
+		cardScale.Scale = 0.86
+
+		local stroke = Instance.new("UIStroke", card)
+		stroke.Thickness = 1.5
+		stroke.Color = Color3.new(1, 1, 1)
+		stroke.Transparency = 1
+		local strokeGradient = Instance.new("UIGradient", stroke)
+		strokeGradient.Rotation = 20
+		strokeGradient.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(45, 212, 255)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(88, 101, 242)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(168, 85, 247)),
+		})
+
+		local function newLabel(text, font, size, color, y, height)
+			local l = Instance.new("TextLabel")
+			l.BackgroundTransparency = 1
+			l.Position = UDim2.new(0, 20, 0, y)
+			l.Size = UDim2.new(1, -40, 0, height)
+			l.Font = font
+			l.TextSize = size
+			l.TextColor3 = color
+			l.TextTransparency = 1
+			l.Text = text
+			l.ZIndex = 502
+			l.Parent = card
+			return l
+		end
+
+		local hello = newLabel(tostring(config.WelcomeTitle or "Hello"), Enum.Font.GothamBold, 34, Color3.new(1, 1, 1), 32, 42)
+		local thanks = newLabel(tostring(config.WelcomeText or "Thanks for using my Script"), Enum.Font.Gotham, 15, Color3.fromRGB(172, 174, 192), 80, 22)
+
+		local barTrack = Instance.new("Frame")
+		barTrack.AnchorPoint = Vector2.new(0.5, 1)
+		barTrack.Position = UDim2.new(0.5, 0, 1, -20)
+		barTrack.Size = UDim2.new(1, -48, 0, 3)
+		barTrack.BackgroundColor3 = Color3.fromRGB(32, 32, 44)
+		barTrack.BackgroundTransparency = 1
+		barTrack.BorderSizePixel = 0
+		barTrack.ZIndex = 502
+		barTrack.Parent = card
+		Instance.new("UICorner", barTrack).CornerRadius = UDim.new(1, 0)
+
+		local barFill = Instance.new("Frame")
+		barFill.Size = UDim2.fromScale(0, 1)
+		barFill.BackgroundColor3 = Color3.fromRGB(88, 101, 242)
+		barFill.BackgroundTransparency = 1
+		barFill.BorderSizePixel = 0
+		barFill.ZIndex = 503
+		barFill.Parent = barTrack
+		Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
+
+		local function play(inst, info, props)
+			TweenService:Create(inst, info, props):Play()
+		end
+
+		task.spawn(function()
+			play(backdrop, fadeIn, {BackgroundTransparency = 0.55})
+			play(card, fadeIn, {BackgroundTransparency = 0.02})
+			play(stroke, fadeIn, {Transparency = 0.2})
+			play(hello, fadeIn, {TextTransparency = 0})
+			play(thanks, fadeIn, {TextTransparency = 0.1})
+			play(barTrack, fadeIn, {BackgroundTransparency = 0})
+			play(barFill, fadeIn, {BackgroundTransparency = 0})
+			play(cardScale, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1})
+			play(barFill, TweenInfo.new(holdTime, Enum.EasingStyle.Linear), {Size = UDim2.fromScale(1, 1)})
+
+			task.wait(holdTime + 0.2)
+
+			play(backdrop, fadeOut, {BackgroundTransparency = 1})
+			play(card, fadeOut, {BackgroundTransparency = 1})
+			play(stroke, fadeOut, {Transparency = 1})
+			play(hello, fadeOut, {TextTransparency = 1})
+			play(thanks, fadeOut, {TextTransparency = 1})
+			play(barTrack, fadeOut, {BackgroundTransparency = 1})
+			play(barFill, fadeOut, {BackgroundTransparency = 1})
+			play(cardScale, fadeOut, {Scale = 0.94})
+			onReveal()
+
+			task.wait(fadeOut.Time + 0.05)
+			backdrop:Destroy()
+		end)
+	end
 
 	local Title = config.Title or "Kaze UI"
 	local Author = config.Author or "Unknown"
@@ -5874,8 +5510,6 @@ local function BuildWindow(config)
 		KazeUI:SetGlowRainbow(config.GlowRainbow)
 	end
 
-	-- Performance Mode is permanent: config.PerformanceMode / config.Lite are ignored, and the
-	-- lightweight Obsidian look is always used (wallpapers and heavy glow stay off).
 	KazeUI.PerformanceMode = true
 	selectedTheme = "Obsidian"
 
@@ -5897,7 +5531,6 @@ local function BuildWindow(config)
 
 	Instance.new("UICorner", Window).CornerRadius = UDim.new(0, 28)
 	KazeUI:AddPanel(Window, 0)
-	SetLoadingProgress(50, "Building interface")
 
 	local outerShadow = Instance.new("Frame", Window)
 	outerShadow.Size = UDim2.new(1, 14, 1, 14)
@@ -5911,8 +5544,6 @@ local function BuildWindow(config)
 	shadowStroke.Color = Color3.fromRGB(0, 0, 0)
 	shadowStroke.Transparency = 0.8
 
-	-- Static cyan -> blue -> purple gradient border (matches the reference
-	-- design). No animation loop, so it costs nothing while idle.
 	local WindowStroke = Instance.new("UIStroke")
 	WindowStroke.Thickness = 2
 	WindowStroke.Color = Color3.fromRGB(255, 255, 255)
@@ -5976,7 +5607,6 @@ local function BuildWindow(config)
 	TrackDestroy(WallpaperImage)
 
 	KazeUI:SetTheme(selectedTheme)
-	SetLoadingProgress(45, "Applying theme")
 
 	Window.Size = UDim2.fromOffset(math.max(100, initialSize.X.Offset - 50), math.max(100, initialSize.Y.Offset - 50))
 	TweenService:Create(Window, TWEEN_WINDOW_OPEN, {Size = initialSize}):Play()
@@ -6332,7 +5962,6 @@ local function BuildWindow(config)
 		if avatarPopupOpen then setAvatarPopupOpen(true) end
 	end
 
-	-- Left side: logo | GAME NAME (muted, caps) -- matches the reference.
 	do
 	local Wordmark
 	if config.Logo and tostring(config.Logo) ~= "" then
@@ -6398,8 +6027,6 @@ local function BuildWindow(config)
 	TitleLabel.Parent = TopBar
 	KazeUI:RegisterText(TitleLabel, false)
 
-	-- Author/version moved to the sidebar footer (see below); keep the
-	-- instance so existing code that touches SubLabel keeps working.
 	local SubLabel = Instance.new("TextLabel")
 	SubLabel.Size = UDim2.new(0, 0, 0, 0)
 	SubLabel.BackgroundTransparency = 1
@@ -6408,8 +6035,6 @@ local function BuildWindow(config)
 	SubLabel.Parent = TopBar
 	KazeUI:RegisterText(SubLabel, false)
 
-	-- FPS / Ping readout. Polled once a second and only while the window is
-	-- actually visible; no per-frame connection.
 	do
 	local function NewStatLabel(xOffset)
 		local l = Instance.new("TextLabel")
@@ -6574,7 +6199,7 @@ local function BuildWindow(config)
 		end
 	end
 
-	local function unminimizeWindow()
+	local function unminimizeWindow(openInfo)
 		if not isMinimized then return end
 		isMinimized = false
 
@@ -6628,7 +6253,7 @@ local function BuildWindow(config)
 			local startPos, startSize = computeCenterGrowStart(Window.AnchorPoint, finalPos, finalSize)
 			Window.Position = startPos
 			Window.Size = startSize
-			local tween = TweenService:Create(Window, TWEEN_SPRING, {Position = finalPos, Size = finalSize})
+			local tween = TweenService:Create(Window, openInfo or TWEEN_SPRING, {Position = finalPos, Size = finalSize})
 			tween.Completed:Connect(finishRestore)
 			tween:Play()
 		else
@@ -6637,7 +6262,7 @@ local function BuildWindow(config)
 			local startPos, startSize = computeCenterGrowStart(Window.AnchorPoint, finalPos, finalSize)
 			Window.Position = startPos
 			Window.Size = startSize
-			local tween = TweenService:Create(Window, TWEEN_SPRING, {Position = finalPos, Size = finalSize})
+			local tween = TweenService:Create(Window, openInfo or TWEEN_SPRING, {Position = finalPos, Size = finalSize})
 			tween.Completed:Connect(finishRestore)
 			tween:Play()
 		end
@@ -7559,10 +7184,7 @@ local function BuildWindow(config)
 
 		local imageLabel
 		if cfg.Image ~= nil then
-			-- Big banner, not a small icon: full card width, tall enough to
-			-- actually read as "the game's image" the way a card like this is
-			-- expected to look. Crop fills it from a square game icon instead
-			-- of leaving letterboxed bars.
+
 			local holder = Instance.new("Frame")
 			holder.Name = "Thumb"
 			holder.Size = UDim2.new(1, 0, 0, 150)
@@ -7586,10 +7208,6 @@ local function BuildWindow(config)
 			Instance.new("UICorner", imageLabel).CornerRadius = UDim.new(0, 14)
 		end
 
-		-- Title line: a small status-colored dot (from SubtitleColor) sits
-		-- right before the title, e.g. a green dot for a supported game --
-		-- matches the bullet-point look in the reference layout. No dot if
-		-- the card doesn't carry a SubtitleColor at all.
 		local titleRow = Instance.new("Frame")
 		titleRow.Name = "TitleRow"
 		titleRow.BackgroundTransparency = 1
@@ -8148,7 +7766,6 @@ t.Label.Font = Enum.Font.GothamMedium
 					end
 
 					if t.Page.Visible and not t.HideTween then
-						CancelCascade(t.Content)
 						local otherPage = t.Page
 						local outTween = TweenService:Create(otherPage, TWEEN_SMOOTH, {Position = UDim2.new(-1, -40, 0, 0)})
 						t.HideTween = outTween
@@ -8218,14 +7835,6 @@ end
 		local public = {Button = btn, Page = page}
 		AttachElementsToAPI(public, pageContent, 1)
 
-		--------------------------------------------------
-		-- Sub-tabs: a slidable pill bar INSIDE this tab.
-		-- Tab:CreateSubTab({ Title = "Combat", Icon = "sword" }) returns an
-		-- object with all the usual component methods (Toggle, Button, Slider,
-		-- Section, ...). Only the selected sub-tab's content is shown. The bar
-		-- scrolls sideways -- drag it with the mouse or swipe it on touch -- so
-		-- you can add as many sub-tabs as you like.
-		--------------------------------------------------
 		local subBarHolder, subTrack, subScroller, subCanvas, subRow, subIndicator, subFadeL, subFadeR
 		local subIndicatorTween = nil
 		local subIndStroke, subIndGradient, subShine, subSpinTween = nil, nil, nil, nil
@@ -8237,11 +7846,6 @@ end
 		local SUB_BAR_ORDER = -90
 		local SUB_CONTENT_ORDER = -50
 
-		-- Pill colors are computed from ONE state (selected / hovered) and painted by a single
-		-- function, with the previous tween cancelled explicitly -- so a quick tap or a theme
-		-- refresh mid-tween can never leave a pill in the wrong color. The selected look itself
-		-- (the blue pill) is a separate indicator that SLIDES between tabs; the pills just
-		-- recolor their text/icon and show a soft hover tint.
 		local function paintSubPill(sub, instant)
 			local pill, label, icon = sub.Button, sub.Label, sub.Icon
 			local on = (activeSub == sub)
@@ -8282,7 +7886,6 @@ end
 			end)
 		end
 
-		-- Spin runs only while this tab's page AND the window are visible, and a tab is selected.
 		updateSubSpin = function()
 			if not subIndGradient then return end
 			local should = subIndicator and subIndicator.Visible and activeSub ~= nil
@@ -8298,7 +7901,6 @@ end
 			end
 		end
 
-		-- One short light streak across the indicator (not a loop).
 		playSubShine = function()
 			if not subShine then return end
 			subShine.Position = UDim2.new(-0.6, 0, 0, 0)
@@ -8308,11 +7910,10 @@ end
 			tw:Play()
 		end
 
-		-- Slides (and resizes) the selection card under the active tab.
 		local function moveSubIndicator(sub, instant)
 			if not subIndicator or not subCanvas or not sub or activeSub ~= sub then return end
 			local pill = sub.Button
-			if not pill.Parent or pill.AbsoluteSize.X <= 0 then return end -- layout not ready yet; the size-changed hook retries
+			if not pill.Parent or pill.AbsoluteSize.X <= 0 then return end
 			local scale = UIScale.Scale > 0 and UIScale.Scale or 1
 			local x = (pill.AbsolutePosition.X - subCanvas.AbsolutePosition.X) / scale
 			local y = (pill.AbsolutePosition.Y - subCanvas.AbsolutePosition.Y) / scale
@@ -8332,7 +7933,6 @@ end
 			if updateSubSpin then updateSubSpin() end
 		end
 
-		-- Edge fades appear only when there is more to slide to on that side.
 		local function updateSubFades()
 			if not subScroller or not subFadeL then return end
 			local scale = UIScale.Scale > 0 and UIScale.Scale or 1
@@ -8373,7 +7973,7 @@ end
 			end
 			if sub then
 				if sub.Icon and not KazeUI.SubTabNoPop then
-					-- rotation pop: no size change, so it never shifts the layout
+
 					sub.Icon.Rotation = -16
 					TweenService:Create(sub.Icon, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Rotation = 0}):Play()
 				end
@@ -8399,7 +7999,7 @@ end
 				if moveConn then moveConn:Disconnect() moveConn = nil end
 				if endConn then endConn:Disconnect() endConn = nil end
 				if focusConn then focusConn:Disconnect() focusConn = nil end
-				-- the pill's Click fires right after release; keep the flag up for a beat so a drag never selects a pill
+
 				task.delay(0.08, function() subDragMoved = false end)
 			end
 			moveConn = UIS.InputChanged:Connect(function(i)
@@ -8427,7 +8027,6 @@ end
 			subBarHolder.LayoutOrder = SUB_BAR_ORDER
 			subBarHolder.Parent = pageContent
 
-			-- rounded track the pills sit in
 			subTrack = Instance.new("Frame")
 			subTrack.Name = "Track"
 			subTrack.AnchorPoint = Vector2.new(0, 0.5)
@@ -8454,7 +8053,6 @@ end
 			subScroller.ElasticBehavior = Enum.ElasticBehavior.Always
 			subScroller.Parent = subTrack
 
-			-- canvas holds the sliding indicator (no layout) and the row of pills (with layout)
 			subCanvas = Instance.new("Frame")
 			subCanvas.Name = "Canvas"
 			subCanvas.BackgroundTransparency = 1
@@ -8471,8 +8069,7 @@ end
 			subIndicator.ZIndex = 1
 			subIndicator.Parent = subCanvas
 			Instance.new("UICorner", subIndicator).CornerRadius = UDim.new(0, 11)
-			-- Neon border: ONE stroke + ONE gradient. The spin is a single engine-side tween on the
-			-- gradient's Rotation (no per-frame Lua), and it is paused whenever this tab is not on screen.
+
 			subIndStroke = Instance.new("UIStroke", subIndicator)
 			subIndStroke.Thickness = 1.5
 			subIndStroke.Color = Color3.new(1, 1, 1)
@@ -8519,7 +8116,6 @@ end
 			barPad.PaddingLeft = UDim.new(0, 4)
 			barPad.PaddingRight = UDim.new(0, 4)
 
-			-- fades that hint there is more to slide to
 			local function makeFade(isLeft)
 				local f = Instance.new("Frame")
 				f.Name = isLeft and "FadeLeft" or "FadeRight"
@@ -8632,7 +8228,6 @@ end
 			table.insert(subTabs, sub)
 			paintSubPill(sub, true)
 
-			-- hover only exists with a mouse; on touch it just left pills stuck grey
 			if not UIS.TouchEnabled or UIS.MouseEnabled then
 				pill.MouseEnter:Connect(function()
 					sub.Hover = true
@@ -8660,8 +8255,6 @@ end
 				setActiveSub(sub, false)
 			end
 
-			-- Optional corner badge: SetBadge(true) = dot, SetBadge(3) = count, SetBadge(nil/false) = hide.
-			-- Static on purpose (no pulsing loop) so it costs nothing while idle.
 			local badge = Instance.new("Frame")
 			badge.Name = "Badge"
 			badge.AnchorPoint = Vector2.new(0, 0.5)
@@ -8709,29 +8302,20 @@ end
 	table.insert(KazeUI.ActiveWindows, Window)
 	if typeof(config.Callback) == "function" then pcall(config.Callback) end
 	KazeUI._ManualReady = RunAssetPreload
+
+	if welcomeEnabled then
+		isMinimized = true
+		Window.Visible = false
+		task.defer(PlayWelcome, function()
+			if Window.Parent then
+				unminimizeWindow(TweenInfo.new(0.55, Enum.EasingStyle.Quint, Enum.EasingDirection.Out))
+			end
+			FlushIntroQueue()
+		end)
+	end
 	return Win
 end
 
--- A standalone pre-gate screen: a header labelled "Supported Game List" with a
--- diagonal accent split, a scrollable list of the games the script actually
--- supports (SupportedGames is config-driven -- nothing here is invented or
--- hardcoded), and a footer with compact Discord/YouTube icon buttons on the
--- left and Continue/Exit on the right. Independent of CreateWindow -- call it
--- first and build the real window inside OnContinue, e.g.:
---
---   KazeUI:ShowGameSupportGate({
---       SupportedGames = {
---           {Name = "Blox Fruits", PlaceId = 2753915549},
---           {Name = "My Other Game", PlaceId = 123456789},
---       },
---       DiscordLink = "https://discord.gg/...",
---       YoutubeLink = "https://youtube.com/...",
---       OnContinue = function() local Window = KazeUI:CreateWindow({...}) end,
---       OnExit = function() end, -- optional; gate just closes if omitted
---   })
--- Parses a status-dot color override (hex string like "#22c55e"/"EF4444", or
--- a Color3 directly); falls back to the given default (used for the
--- supported-game-list dots, which default to green).
 local function ResolveStatusColor(c, fallback)
 	if typeof(c) == "Color3" then return c end
 	if type(c) == "string" then
@@ -8741,11 +8325,6 @@ local function ResolveStatusColor(c, fallback)
 	return fallback
 end
 
--- Shared, de-duplicated lookup of a place's real Roblox name/icon via
--- MarketplaceService -- same technique as a typical hub's own GetInfo helper.
--- Lets ShowGameSupportGate show each entry's ACTUAL game thumbnail just from
--- a PlaceId, instead of requiring the developer to supply an Image manually.
--- Cached per PlaceId; concurrent requests for the same PlaceId share one call.
 local PlaceInfoCache = {}
 local PlaceInfoWaiting = {}
 local function GetPlaceInfo(placeId, callback)
@@ -8816,11 +8395,6 @@ function KazeUI:ShowGameSupportGate(config)
 	CardStroke.Parent = Card
 	KazeUI:RegisterBorder(CardStroke)
 
-	-- Header: flat rounded-top panel. HeaderFill is rounded on all 4 corners
-	-- but sits inside HeaderClip, a rectangle that clips off its bottom
-	-- corners, so only the top corners stay rounded, flush with Card's own.
-	-- One translucent layer instead of two overlapping ones, which used to
-	-- show as a darker band along the bottom of the header.
 	local HeaderClip = Instance.new("Frame")
 	HeaderClip.Name = "HeaderClip"
 	HeaderClip.Size = UDim2.new(1, 0, 0, HEADER_H)
@@ -8848,10 +8422,6 @@ function KazeUI:ShowGameSupportGate(config)
 	HeaderDivider.Parent = Card
 	KazeUI:OnThemeChanged(HeaderDivider, function(t) HeaderDivider.BackgroundColor3 = t.Border end)
 
-	-- Small accent icon badge instead of flooding the whole header in the
-	-- glow color -- reads as a modern "icon + heading" header and keeps the
-	-- accent color contained in one rounded element that never touches a
-	-- card edge, so it can't reintroduce a corner-clipping bug.
 	local HeaderBadge = Instance.new("Frame")
 	HeaderBadge.Name = "HeaderBadge"
 	HeaderBadge.AnchorPoint = Vector2.new(0, 0.5)
@@ -8901,7 +8471,6 @@ function KazeUI:ShowGameSupportGate(config)
 	HeaderSub.Parent = Card
 	KazeUI:RegisterText(HeaderSub, true)
 
-	-- Game list
 	local isCurrentSupported = false
 
 	local currentPlaceId = game.PlaceId
@@ -8951,7 +8520,6 @@ function KazeUI:ShowGameSupportGate(config)
 	ListScroller.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	ListScroller.Parent = Card
 
-	-- Grid of cards: image on top, name underneath, wrapping left-to-right.
 	local listLayout = Instance.new("UIGridLayout", ListScroller)
 	listLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	listLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -8997,12 +8565,6 @@ function KazeUI:ShowGameSupportGate(config)
 		end
 		if isThisGame then isCurrentSupported = true end
 
-		-- Each entry is now a real rounded, bordered tile (not a bare
-		-- floating image) -- one fewer instance than a separate
-		-- image-plus-wrapper approach, since the grid cell itself IS the
-		-- tile. The currently-running game gets an accent border and a
-		-- brighter fill instead of just bold text, so it actually stands
-		-- out in the grid at a glance.
 		local card = Instance.new("Frame")
 		card.BorderSizePixel = 0
 		card.LayoutOrder = i
@@ -9026,12 +8588,6 @@ function KazeUI:ShowGameSupportGate(config)
 			TweenService:Create(card, TWEEN_FAST, {BackgroundColor3 = KazeUI.GetColor(isThisGame and 0.09 or 0.03)}):Play()
 		end)
 
-		-- Game thumbnail. Priority: an explicit Image/Icon/Thumbnail on the
-		-- entry always wins; otherwise, if the entry has a PlaceId, fetch that
-		-- place's REAL Roblox game icon via MarketplaceService automatically
-		-- (same technique as a typical hub's own GetInfo helper). With
-		-- neither, fall back to a small muted glyph so every card still lines
-		-- up on the same grid instead of leaving a blank gap.
 		local thumb = Instance.new("ImageLabel")
 		thumb.AnchorPoint = Vector2.new(0.5, 0)
 		thumb.Position = UDim2.new(0.5, 0, 0, CELL_PAD)
@@ -9062,9 +8618,9 @@ function KazeUI:ShowGameSupportGate(config)
 		if imageId then
 			thumb.Image = FormatImage(imageId)
 		elseif placeId then
-			ShowFallback() -- shown while the real icon loads
+			ShowFallback()
 			GetPlaceInfo(placeId, function(info)
-				if not thumb.Parent then return end -- gate closed before this resolved
+				if not thumb.Parent then return end
 				if info.Icon then
 					thumb.Image = info.Icon
 					thumb.ImageTransparency = 0
@@ -9078,11 +8634,6 @@ function KazeUI:ShowGameSupportGate(config)
 			ShowFallback()
 		end
 
-		-- Status dot + name, left-aligned under the image (same left edge as
-		-- the thumbnail above it): "• The Mimic". Every entry in this list is,
-		-- by definition, supported -- so the dot defaults to green. Pass
-		-- Color on an entry (hex string or Color3) to override it, e.g. orange
-		-- for "temporarily down".
 		local nameRow = Instance.new("Frame")
 		nameRow.Name = "NameRow"
 		nameRow.AnchorPoint = Vector2.new(0, 0)
@@ -9121,7 +8672,6 @@ function KazeUI:ShowGameSupportGate(config)
 		KazeUI:RegisterText(nameLabel, not isThisGame)
 	end
 
-	-- Footer: Discord/YouTube on the left, Continue/Exit on the right
 	local Footer = Instance.new("Frame")
 	Footer.Name = "Footer"
 	Footer.Position = UDim2.new(0, 0, 1, -FOOTER_H)
@@ -9187,26 +8737,17 @@ function KazeUI:ShowGameSupportGate(config)
 	local function closeGate(callback)
 		if closing then return end
 		closing = true
-		-- Release input the instant a choice is made, not after the fade
-		-- finishes. Backdrop covers the whole screen (including, on mobile,
-		-- the touch joystick/jump button underneath it) -- while Active stays
-		-- true that's blocked, so this needs to drop immediately rather than
-		-- waiting on the tween.
+
 		Backdrop.Active = false
 		local fade = TweenService:Create(Backdrop, TWEEN_SMOOTH, {BackgroundTransparency = 1})
 		fade:Play()
-		-- Guaranteed cleanup even if Completed never fires for some reason
-		-- (interrupted tween, etc.) -- don't leave the backdrop sitting there.
+
 		task.delay(TWEEN_SMOOTH.Time, function()
 			if Backdrop and Backdrop.Parent then Backdrop:Destroy() end
 		end)
 		if callback then task.spawn(callback) end
 	end
 
-	-- Ghost/outline style instead of a filled panel: next to a bold filled
-	-- Continue button, a second filled button of similar weight competed
-	-- with it for attention. A transparent, bordered Exit reads as the
-	-- clearly secondary action.
 	local ExitBtn = Instance.new("TextButton")
 	ExitBtn.AnchorPoint = Vector2.new(1, 0.5)
 	ExitBtn.Position = UDim2.new(1, -16, 0.5, 0)
@@ -9244,9 +8785,7 @@ function KazeUI:ShowGameSupportGate(config)
 	ContinueBtn.ZIndex = 503
 	ContinueBtn.Parent = Footer
 	Instance.new("UICorner", ContinueBtn).CornerRadius = UDim.new(0, 12)
-	-- OnGlowChanged, not OnThemeChanged: this button's color tracks the
-	-- accent/glow color, which can change independently of the theme (e.g.
-	-- SetGlow without a theme switch) -- the old binding would miss that.
+
 	KazeUI:OnGlowChanged(ContinueBtn, function(c) ContinueBtn.BackgroundColor3 = c end)
 	ContinueBtn.MouseButton1Click:Connect(function() closeGate(onContinue) end)
 	ContinueBtn.MouseEnter:Connect(function()
@@ -9257,7 +8796,6 @@ function KazeUI:ShowGameSupportGate(config)
 		TweenService:Create(ContinueBtn, TWEEN_FAST, {BackgroundColor3 = KazeUI.GlowColor}):Play()
 	end)
 
-	-- Entrance
 	Card.Size = UDim2.fromOffset(CARD_W, 0)
 	TweenService:Create(Backdrop, TWEEN_SMOOTH, {BackgroundTransparency = 0.45}):Play()
 	TweenService:Create(Card, TWEEN_SPRING, {Size = UDim2.fromOffset(CARD_W, CARD_H)}):Play()
@@ -9272,13 +8810,7 @@ end
 function KazeUI:CreateWindow(config)
 	local ok, resultOrErr = pcall(BuildWindow, config)
 	if not ok then
-		-- The actual error used to be thrown away entirely -- not returned,
-		-- not even printed -- so a failed CreateWindow gave the developer
-		-- nothing to debug with besides "check the console" (which had
-		-- nothing in it). First return value is kept as `nil` for backward
-		-- compatibility with existing `local Window = KazeUI:CreateWindow(...)`
-		-- call sites; the real error/traceback is now both logged and
-		-- returned as a second value for callers that want it.
+
 		local errMessage = tostring(resultOrErr)
 		warn("[KazeUI] CreateWindow failed: " .. errMessage)
 		pcall(function()
