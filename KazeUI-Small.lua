@@ -392,8 +392,31 @@ function KazeUI:Dropdown(config)
     local selected = config.Default or options[1] or ""
     local open = false
 
-    local row = Row(self._Body, nextOrder(self))
-    Label(row, tostring(config.Title or "Dropdown"))
+    -- `container` is what actually sits in the Body's list and what
+    -- AutomaticSize measures. `header` is the fixed 40px row look; `panel`
+    -- is a normal second child (not an absolutely-positioned overlay), so
+    -- opening it grows `container`'s height for real -- which pushes every
+    -- row below it down and lets the window's AutomaticSize see it too.
+    local container = New("Frame", {
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        LayoutOrder = nextOrder(self),
+        Parent = self._Body,
+    })
+    local containerList = New("UIListLayout", { Parent = container, Padding = UDim.new(0, 4) })
+
+    local header = New("Frame", {
+        Size = UDim2.new(1, 0, 0, 40),
+        BackgroundColor3 = Color3.fromRGB(21, 21, 29),
+        BorderSizePixel = 0,
+        LayoutOrder = 1,
+        Parent = container,
+    })
+    Corner(9, header)
+    Stroke(header, 1, Color3.fromRGB(35, 35, 47), 0)
+    Label(header, tostring(config.Title or "Dropdown"))
+
     local valLabel = New("TextLabel", {
         AnchorPoint = Vector2.new(1, 0.5),
         Position = UDim2.new(1, -28, 0.5, 0),
@@ -404,7 +427,7 @@ function KazeUI:Dropdown(config)
         TextSize = 11,
         TextColor3 = Color3.fromRGB(150, 150, 160),
         TextXAlignment = Enum.TextXAlignment.Right,
-        Parent = row,
+        Parent = header,
     })
     local arrow = New("TextLabel", {
         AnchorPoint = Vector2.new(1, 0.5),
@@ -415,21 +438,20 @@ function KazeUI:Dropdown(config)
         Font = Enum.Font.GothamBold,
         TextSize = 10,
         TextColor3 = Color3.fromRGB(150, 150, 160),
-        Parent = row,
+        Parent = header,
     })
 
     local panel = New("Frame", {
-        Position = UDim2.new(0, 0, 1, 4),
         Size = UDim2.new(1, 0, 0, 0),
         BackgroundColor3 = Color3.fromRGB(21, 21, 29),
         BorderSizePixel = 0,
         ClipsDescendants = true,
-        ZIndex = 5,
-        Parent = row,
+        LayoutOrder = 2,
+        Parent = container,
     })
     Corner(8, panel)
     Stroke(panel, 1, Color3.fromRGB(35, 35, 47), 0)
-    local panelList = New("UIListLayout", { Parent = panel, Padding = UDim.new(0, 2) })
+    New("UIListLayout", { Parent = panel, Padding = UDim.new(0, 2) })
     New("UIPadding", { PaddingTop = UDim.new(0, 3), PaddingBottom = UDim.new(0, 3), PaddingLeft = UDim.new(0, 3), PaddingRight = UDim.new(0, 3), Parent = panel })
 
     for _, opt in ipairs(options) do
@@ -452,7 +474,7 @@ function KazeUI:Dropdown(config)
         end)
     end
 
-    local toggleBtn = New("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 1, Parent = row })
+    local toggleBtn = New("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 1, Parent = header })
     toggleBtn.MouseButton1Click:Connect(function()
         open = not open
         local h = open and (#options * 28 + 6) or 0
@@ -522,7 +544,27 @@ function KazeUI:ColorPicker(config)
     local h, s, v = Color3.toHSV(color)
     local open = false
 
-    local row = Row(self._Body, nextOrder(self))
+    -- Same fix as Dropdown: `container` holds `header` + `panel` as normal
+    -- stacked children (via AutomaticSize), so opening the picker actually
+    -- grows the space it takes up instead of floating over whatever is next.
+    local container = New("Frame", {
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        LayoutOrder = nextOrder(self),
+        Parent = self._Body,
+    })
+    New("UIListLayout", { Parent = container, Padding = UDim.new(0, 4) })
+
+    local row = New("Frame", {
+        Size = UDim2.new(1, 0, 0, 40),
+        BackgroundColor3 = Color3.fromRGB(21, 21, 29),
+        BorderSizePixel = 0,
+        LayoutOrder = 1,
+        Parent = container,
+    })
+    Corner(9, row)
+    Stroke(row, 1, Color3.fromRGB(35, 35, 47), 0)
     Label(row, tostring(config.Title or "Color"))
     local swatch = New("Frame", {
         AnchorPoint = Vector2.new(1, 0.5),
@@ -535,13 +577,12 @@ function KazeUI:ColorPicker(config)
     Stroke(swatch, 1.5, Color3.new(1, 1, 1), 0.7)
 
     local panel = New("Frame", {
-        Position = UDim2.new(0, 0, 1, 4),
         Size = UDim2.new(1, 0, 0, 0),
         BackgroundColor3 = Color3.fromRGB(21, 21, 29),
         BorderSizePixel = 0,
         ClipsDescendants = true,
-        ZIndex = 5,
-        Parent = row,
+        LayoutOrder = 2,
+        Parent = container,
     })
     Corner(10, panel)
     Stroke(panel, 1, Color3.fromRGB(35, 35, 47), 0)
