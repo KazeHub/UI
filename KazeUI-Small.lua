@@ -12,6 +12,19 @@ local function Rnd(len)
 	return s
 end
 
+local function ToAssetId(id)
+	if id == nil then return "" end
+	if typeof(id) == "number" then
+		return "rbxassetid://" .. tostring(id)
+	end
+	local s = tostring(id):gsub("^%s+", ""):gsub("%s+$", "")
+	if s == "" then return "" end
+	if s:match("^%d+$") then
+		return "rbxassetid://" .. s
+	end
+	return s
+end
+
 local parent
 do
 	local ok, res = pcall(function() return (gethui and gethui()) or game:GetService("CoreGui") end)
@@ -89,7 +102,7 @@ function KazeSmall:CreateWindow(cfg)
 	local openBtnSize = openCfg.Size or UDim2.fromOffset(44, 44)
 	local openBtnShape = tostring(openCfg.Shape or "Circle"):lower()
 	local openBtnText = openCfg.Text or string.upper(string.sub(titleStr, 1, 1))
-	local openBtnIcon = openCfg.Icon
+	local openBtnIcon = ToAssetId(openCfg.Icon)
 
 	local accentCallbacks = {}
 	local function setAccent(col)
@@ -123,7 +136,6 @@ function KazeSmall:CreateWindow(cfg)
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(168, 85, 247)),
 	})
 
-	-- Open Button (permanently visible when Hidable = false)
 	local openBtn = Instance.new("TextButton")
 	openBtn.Name = "OpenButton"
 	openBtn.Size = openBtnSize
@@ -154,13 +166,13 @@ function KazeSmall:CreateWindow(cfg)
 	end)
 
 	local openContent
-	if openBtnIcon and tostring(openBtnIcon) ~= "" then
+	if openBtnIcon ~= "" then
 		local img = Instance.new("ImageLabel")
 		img.AnchorPoint = Vector2.new(0.5, 0.5)
 		img.Position = UDim2.fromScale(0.5, 0.5)
-		img.Size = UDim2.new(0.6, 0, 0.6, 0)
+		img.Size = UDim2.new(0.68, 0, 0.68, 0)
 		img.BackgroundTransparency = 1
-		img.Image = tostring(openBtnIcon)
+		img.Image = openBtnIcon
 		img.ScaleType = Enum.ScaleType.Fit
 		img.ImageColor3 = Color3.new(1, 1, 1)
 		img.Parent = openBtn
@@ -358,6 +370,12 @@ function KazeSmall:CreateWindow(cfg)
 		end,
 		SetVisible = function(_, vis)
 			setWindowVisible(vis)
+		end,
+		SetIcon = function(_, newIcon)
+			local asset = ToAssetId(newIcon)
+			if openContent and openContent:IsA("ImageLabel") then
+				openContent.Image = asset
+			end
 		end,
 		Destroy = function()
 			ScreenGui:Destroy()
