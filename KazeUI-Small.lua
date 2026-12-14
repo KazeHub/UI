@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UIS = game:GetService("UserInputService")
+local ContentProvider = game:GetService("ContentProvider")
 
 local LP = Players.LocalPlayer
 
@@ -15,10 +16,10 @@ end
 local function ToAssetId(id)
 	if id == nil then return "" end
 	if typeof(id) == "number" then
-		return "rbxassetid://" .. tostring(id)
+		return id > 0 and ("rbxassetid://" .. tostring(id)) or ""
 	end
 	local s = tostring(id):gsub("^%s+", ""):gsub("%s+$", "")
-	if s == "" then return "" end
+	if s == "" or s == "0" then return "" end
 	if s:match("^%d+$") then
 		return "rbxassetid://" .. s
 	end
@@ -103,6 +104,7 @@ function KazeSmall:CreateWindow(cfg)
 	local openBtnShape = tostring(openCfg.Shape or "Circle"):lower()
 	local openBtnText = openCfg.Text or string.upper(string.sub(titleStr, 1, 1))
 	local openBtnIcon = ToAssetId(openCfg.Icon)
+	local openBtnFill = (openCfg.FullBleed ~= false)
 
 	local accentCallbacks = {}
 	local function setAccent(col)
@@ -144,6 +146,7 @@ function KazeSmall:CreateWindow(cfg)
 	openBtn.BorderSizePixel = 0
 	openBtn.Text = ""
 	openBtn.AutoButtonColor = false
+	openBtn.ClipsDescendants = true
 	openBtn.ZIndex = 999
 	openBtn.Visible = not openButtonHidable
 	openBtn.Parent = ScreenGui
@@ -165,28 +168,49 @@ function KazeSmall:CreateWindow(cfg)
 		end
 	end)
 
-	local openContent
+	local img = Instance.new("ImageLabel")
+	img.Name = "OpenIcon"
+	img.AnchorPoint = Vector2.new(0.5, 0.5)
+	img.Position = UDim2.fromScale(0.5, 0.5)
+	img.Size = openBtnFill and UDim2.fromScale(1, 1) or UDim2.new(0.68, 0, 0.68, 0)
+	img.BackgroundTransparency = 1
+	img.Image = openBtnIcon
+	img.ScaleType = openBtnFill and Enum.ScaleType.Crop or Enum.ScaleType.Fit
+	img.ImageColor3 = Color3.new(1, 1, 1)
+	img.Visible = (openBtnIcon ~= "")
+	img.Parent = openBtn
+	Instance.new("UICorner", img).CornerRadius = openCorner.CornerRadius
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Name = "OpenLabel"
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.BackgroundTransparency = 1
+	lbl.Font = Enum.Font.GothamBlack
+	lbl.TextSize = 14
+	lbl.TextColor3 = Color3.new(1, 1, 1)
+	lbl.Text = tostring(openBtnText)
+	lbl.Visible = (openBtnIcon == "")
+	lbl.Parent = openBtn
+
+	local function applyIconAsset(assetStr)
+		assetStr = ToAssetId(assetStr)
+		openBtnIcon = assetStr
+		if assetStr ~= "" then
+			img.Image = assetStr
+			img.Visible = true
+			lbl.Visible = false
+			pcall(function()
+				ContentProvider:PreloadAsync({img})
+			end)
+		else
+			img.Image = ""
+			img.Visible = false
+			lbl.Visible = true
+		end
+	end
+
 	if openBtnIcon ~= "" then
-		local img = Instance.new("ImageLabel")
-		img.AnchorPoint = Vector2.new(0.5, 0.5)
-		img.Position = UDim2.fromScale(0.5, 0.5)
-		img.Size = UDim2.new(0.68, 0, 0.68, 0)
-		img.BackgroundTransparency = 1
-		img.Image = openBtnIcon
-		img.ScaleType = Enum.ScaleType.Fit
-		img.ImageColor3 = Color3.new(1, 1, 1)
-		img.Parent = openBtn
-		openContent = img
-	else
-		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.fromScale(1, 1)
-		lbl.BackgroundTransparency = 1
-		lbl.Font = Enum.Font.GothamBlack
-		lbl.TextSize = 14
-		lbl.TextColor3 = Color3.new(1, 1, 1)
-		lbl.Text = tostring(openBtnText)
-		lbl.Parent = openBtn
-		openContent = lbl
+		applyIconAsset(openBtnIcon)
 	end
 
 	local function setWindowVisible(vis)
@@ -372,10 +396,7 @@ function KazeSmall:CreateWindow(cfg)
 			setWindowVisible(vis)
 		end,
 		SetIcon = function(_, newIcon)
-			local asset = ToAssetId(newIcon)
-			if openContent and openContent:IsA("ImageLabel") then
-				openContent.Image = asset
-			end
+			applyIconAsset(newIcon)
 		end,
 		Destroy = function()
 			ScreenGui:Destroy()
