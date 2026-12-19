@@ -46,7 +46,7 @@ CameraLocker.Parent = ScreenGui
 
 local cameraLockDepth = 0
 local function LockCamera()
-	cameraLockDepth += 1
+	cameraLockDepth = cameraLockDepth + 1
 	CameraLocker.Modal = true
 end
 local function UnlockCamera()
@@ -165,11 +165,11 @@ local C = {
 
 local T_FAST = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local T_SPRING = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local T_GEO = TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
-local T_NOTIF_HOLDER_IN = TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
-local T_NOTIF_IN = TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local T_NOTIF_OUT = TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.In)
-local T_NOTIF_SHRINK = TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+local T_GEO = TweenInfo.new(0.24, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+local T_NOTIF_HOLDER_IN = TweenInfo.new(0.4, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+local T_NOTIF_IN = TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local T_NOTIF_OUT = TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+local T_NOTIF_SHRINK = TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 
 local LinearCache = {}
 local function LinearInfo(d)
@@ -289,7 +289,7 @@ local nPad = Instance.new("UIPadding", NotifContainer)
 nPad.PaddingBottom = UD(0, 24)
 nPad.PaddingRight = UD(0, 24)
 
-local MAX_NOTIFS, ActiveNotifs = 10, {}
+local MAX_NOTIFS, ActiveNotifs = 12, {}
 local lastKey, lastAt = "", 0
 function KazeLarge:Notify(cfg)
 	cfg = cfg or {}
@@ -323,6 +323,16 @@ function KazeLarge:Notify(cfg)
 	card.BorderSizePixel = 0
 	card.Parent = holder
 	Instance.new("UICorner", card).CornerRadius = UD(0, 14)
+	local shadow = Instance.new("Frame", card)
+	shadow.Size = UDim2.new(1, N(6), 1, N(6))
+	shadow.Position = U2(0, -3, 0, -3)
+	shadow.BackgroundTransparency = 1
+	shadow.ZIndex = -1
+	Instance.new("UICorner", shadow).CornerRadius = UD(0, 22)
+	local shSt = Instance.new("UIStroke", shadow)
+	shSt.Thickness = TH(3)
+	shSt.Color = Color3.new(0, 0, 0)
+	shSt.Transparency = 0.8
 	local st = Instance.new("UIStroke", card)
 	st.Thickness = TH(1.2)
 	st.Color = C.Line
@@ -473,7 +483,7 @@ function KazeLarge:LoadConfig(name)
 	local applied = 0
 	for flag, val in pairs(dec) do
 		local entry = self.Flags[flag]
-		if entry and pcall(entry.Set, val) then applied += 1 end
+		if entry and pcall(entry.Set, val) then applied = applied + 1 end
 	end
 	self:Notify({ Title = "Config Loaded", Content = "Applied " .. applied .. " values from '" .. name .. "'.", Duration = 3, Icon = "check" })
 	return true
@@ -496,7 +506,8 @@ function KazeLarge:CreateWindow(cfg)
 	local titleStr = tostring(cfg.Title or "KAZE•UI")
 	local verStr = tostring(cfg.Version or "v4.0.0")
 	local subStr = tostring(cfg.Subtitle or "Large")
-	local exitTitle = cfg.ExitTitle and tostring(cfg.ExitTitle) or nil
+	local exitTitle = tostring(cfg.ExitTitle or "Exit Kaze Hub?")
+	local showExitButton = cfg.ShowExitButton ~= false
 	local accent = typeof(cfg.Glow) == "Color3" and cfg.Glow or self.Accent
 	self.Accent = accent
 
@@ -518,15 +529,6 @@ function KazeLarge:CreateWindow(cfg)
 	local visualRefreshFns = {}
 	local accentCallbacks = {}
 
-	local function addAccentListener(fn)
-		table.insert(accentCallbacks, fn)
-		return fn
-	end
-	local function removeAccentListener(fn)
-		for i = #accentCallbacks, 1, -1 do
-			if accentCallbacks[i] == fn then table.remove(accentCallbacks, i) break end
-		end
-	end
 	local function setAccent(col)
 		if typeof(col) ~= "Color3" then return end
 		KazeLarge.Accent = col
@@ -563,6 +565,7 @@ function KazeLarge:CreateWindow(cfg)
 	local function relayoutAll()
 		for _, fn in ipairs(relayoutFns) do pcall(fn) end
 	end
+
 	local function clampPosition(x, y, w, h, vp)
 		local minX = math.min(0, vp.X - w)
 		local maxX = math.max(0, vp.X - w)
@@ -640,7 +643,7 @@ function KazeLarge:CreateWindow(cfg)
 		return "<i>" .. titleStr .. "</i>"
 	end
 	brand.Text = buildBrand(accent)
-	addAccentListener(function(c) if typeof(c) == "Color3" then brand.Text = buildBrand(c) end end)
+	table.insert(accentCallbacks, function(c) if typeof(c) == "Color3" then brand.Text = buildBrand(c) end end)
 	local ver = Instance.new("TextLabel")
 	ver.Size = U2(0, 0, 1, 0)
 	ver.AutomaticSize = Enum.AutomaticSize.X
@@ -708,6 +711,7 @@ function KazeLarge:CreateWindow(cfg)
 	local bGreen = trafficDot(3, C.Green, Color3.fromRGB(134, 239, 172))
 	local bYellow = trafficDot(4, C.Amber, Color3.fromRGB(250, 204, 21))
 	local bRed = trafficDot(5, C.Red, Color3.fromRGB(252, 105, 105))
+	bRed.Visible = showExitButton
 	local topDiv = Instance.new("Frame")
 	topDiv.Size = UDim2.new(1, 0, 0, TH(1))
 	topDiv.Position = UDim2.new(0, 0, 1, -TH(1))
@@ -743,13 +747,11 @@ function KazeLarge:CreateWindow(cfg)
 	local tabLayout = Instance.new("UIListLayout", tabList)
 	tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	tabLayout.Padding = UD(0, 4)
-
 	local content = Instance.new("Frame")
 	content.Size = UDim2.new(1, -SIDEBAR, 1, 0)
 	content.Position = UDim2.fromOffset(SIDEBAR, 0)
 	content.BackgroundTransparency = 1
 	content.Parent = body
-
 	local search = Instance.new("Frame")
 	search.Size = U2(1, -PAD * 2, 0, SEARCH_H)
 	search.Position = U2(0, PAD, 0, N(14))
@@ -769,34 +771,18 @@ function KazeLarge:CreateWindow(cfg)
 	seIcon.ScaleType = Enum.ScaleType.Fit
 	seIcon.Parent = search
 	local searchBox = Instance.new("TextBox")
-	searchBox.Size = U2(1, -68, 1, 0)
+	searchBox.Size = U2(1, -46, 1, 0)
 	searchBox.Position = U2(0, 40, 0, 0)
 	searchBox.BackgroundTransparency = 1
 	searchBox.Font = Enum.Font.GothamMedium
 	searchBox.TextSize = TS(13)
 	searchBox.TextColor3 = C.Text
 	searchBox.PlaceholderColor3 = C.Dim
-	searchBox.PlaceholderText = "Filter modules..."
+	searchBox.PlaceholderText = "Find controls and options..."
 	searchBox.Text = ""
 	searchBox.ClearTextOnFocus = false
 	searchBox.TextXAlignment = Enum.TextXAlignment.Left
 	searchBox.Parent = search
-	local clearSearchBtn = Instance.new("TextButton")
-	clearSearchBtn.Size = U2(0, 24, 0, 24)
-	clearSearchBtn.AnchorPoint = Vector2.new(1, 0.5)
-	clearSearchBtn.Position = U2(1, -10, 0.5, 0)
-	clearSearchBtn.BackgroundTransparency = 1
-	clearSearchBtn.Text = "×"
-	clearSearchBtn.Font = Enum.Font.GothamBold
-	clearSearchBtn.TextSize = TS(16)
-	clearSearchBtn.TextColor3 = C.Dim
-	clearSearchBtn.Visible = false
-	clearSearchBtn.Parent = search
-	clearSearchBtn.MouseButton1Click:Connect(function()
-		searchBox.Text = ""
-		clearSearchBtn.Visible = false
-	end)
-
 	local pagesTop = N(14) + SEARCH_H + N(12)
 	local pagesHolder = Instance.new("Frame")
 	pagesHolder.Size = UDim2.new(1, 0, 1, -(pagesTop + N(14)))
@@ -805,30 +791,35 @@ function KazeLarge:CreateWindow(cfg)
 	pagesHolder.ClipsDescendants = true
 	pagesHolder.Parent = content
 
-	-- Resizable Kaze Open Button
 	local obCfg = type(cfg.OpenButton) == "table" and cfg.OpenButton or {}
-	local miniSizePx = math.clamp(tonumber(obCfg.SizePx or obCfg.Size) or 44, 30, 96)
-	local miniW = N(miniSizePx)
+	local requestedOpenSize = obCfg.Size
+	local openW, openH = 54, 54
+	if typeof(requestedOpenSize) == "UDim2" then
+		openW = requestedOpenSize.X.Offset > 0 and requestedOpenSize.X.Offset or 54
+		openH = requestedOpenSize.Y.Offset > 0 and requestedOpenSize.Y.Offset or 54
+	elseif type(requestedOpenSize) == "number" then
+		openW, openH = requestedOpenSize, requestedOpenSize
+	end
+	local miniW, miniH = N(math.clamp(openW, 28, 128)), N(math.clamp(openH, 28, 128))
 	local miniBtn = Instance.new("TextButton")
 	miniBtn.Name = "KazeOpenButton"
-	miniBtn.Size = UDim2.fromOffset(miniW, miniW)
-	miniBtn.Position = obCfg.Position or U2(0, 16, 0, TOP_SAFE + 12)
+	miniBtn.Size = UDim2.fromOffset(miniW, miniH)
+	miniBtn.Position = U2(0, 16, 0, TOP_SAFE + 12)
 	miniBtn.BackgroundColor3 = C.Card
 	miniBtn.BackgroundTransparency = 0.08
 	miniBtn.BorderSizePixel = 0
 	miniBtn.Text = ""
-	miniBtn.AutoButtonColor = false
 	miniBtn.Visible = true
 	miniBtn.ZIndex = 999
 	miniBtn.Parent = OpenButtonGui
 	local miniCorner = Instance.new("UICorner", miniBtn)
 	local miniIcon = Instance.new("ImageLabel")
-	miniIcon.Size = UDim2.new(0.56, 0, 0.56, 0)
+	miniIcon.Size = UDim2.fromOffset(math.max(14, math.floor(math.min(miniW, miniH) * 0.44)), math.max(14, math.floor(math.min(miniW, miniH) * 0.44)))
 	miniIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 	miniIcon.Position = UDim2.fromScale(0.5, 0.5)
 	miniIcon.BackgroundTransparency = 1
 	miniIcon.ScaleType = Enum.ScaleType.Fit
-	miniIcon.Image = ResolveIcon(obCfg.Icon or cfg.Icon or "sparkles")
+	miniIcon.Image = ResolveIcon(obCfg.Icon or cfg.Icon or "house")
 	miniIcon.ImageColor3 = C.Text
 	miniIcon.ZIndex = 1000
 	miniIcon.Parent = miniBtn
@@ -836,21 +827,8 @@ function KazeLarge:CreateWindow(cfg)
 	miniStroke.Thickness = TH(2)
 	miniStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	miniStroke.Color = accent
-	addAccentListener(function(c) if typeof(c) == "Color3" then miniStroke.Color = c end end)
-	local function applyOpenButtonShape()
-		if tostring(obCfg.Shape or "Circle"):lower() == "square" then
-			miniCorner.CornerRadius = UDim.new(0, math.max(N(8), math.floor(miniW * 0.22)))
-		else
-			miniCorner.CornerRadius = UDim.new(1, 0)
-		end
-	end
-	local function setOpenButtonSize(px)
-		miniSizePx = math.clamp(tonumber(px) or 44, 30, 96)
-		miniW = N(miniSizePx)
-		miniBtn.Size = UDim2.fromOffset(miniW, miniW)
-		applyOpenButtonShape()
-	end
-	applyOpenButtonShape()
+	table.insert(accentCallbacks, function(c) if typeof(c) == "Color3" then miniStroke.Color = c end end)
+	miniCorner.CornerRadius = UDim.new(0, math.max(N(8), math.floor(math.min(miniW, miniH) * 0.22)))
 
 	local hideDelayThread = nil
 	local function cancelHideThread()
@@ -874,6 +852,7 @@ function KazeLarge:CreateWindow(cfg)
 	end
 	local function restoreWindow(animate)
 		if animate == nil then animate = true end
+		if not minimized then return end
 		minimized = false
 		cancelHideThread()
 		outer.Visible = true
@@ -888,7 +867,13 @@ function KazeLarge:CreateWindow(cfg)
 	end)
 	bGreen.MouseButton1Click:Connect(function()
 		maximized = not maximized
-		restoreWindow(true)
+		if minimized then
+			minimized = false
+			cancelHideThread()
+			outer.Visible = true
+		end
+		applyGeometry(true)
+		RefreshVisuals()
 	end)
 
 	local viewportConn, cameraConn = nil, nil
@@ -910,103 +895,123 @@ function KazeLarge:CreateWindow(cfg)
 		NotifGui:Destroy()
 	end
 
+
+	local InteractionBlocker = Instance.new("TextButton")
+	InteractionBlocker.Size = UDim2.fromScale(1, 1)
+	InteractionBlocker.BackgroundColor3 = Color3.new(0, 0, 0)
+	InteractionBlocker.BackgroundTransparency = 1
+	InteractionBlocker.BorderSizePixel = 0
+	InteractionBlocker.Text = ""
+	InteractionBlocker.AutoButtonColor = false
+	InteractionBlocker.Active = true
+	InteractionBlocker.Visible = false
+	InteractionBlocker.ZIndex = 100
+	InteractionBlocker.Parent = outer
+	Instance.new("UICorner", InteractionBlocker).CornerRadius = UD(0, 18)
 	local confirmOpen = false
-	if exitTitle then
-		local InteractionBlocker = Instance.new("TextButton")
-		InteractionBlocker.Size = UDim2.fromScale(1, 1)
-		InteractionBlocker.BackgroundColor3 = Color3.new(0, 0, 0)
-		InteractionBlocker.BackgroundTransparency = 1
-		InteractionBlocker.BorderSizePixel = 0
-		InteractionBlocker.Text = ""
-		InteractionBlocker.AutoButtonColor = false
-		InteractionBlocker.Active = true
-		InteractionBlocker.Visible = false
-		InteractionBlocker.ZIndex = 100
-		InteractionBlocker.Parent = outer
-		Instance.new("UICorner", InteractionBlocker).CornerRadius = UD(0, 18)
-		local function ShowCloseConfirm()
-			if confirmOpen then return end
-			confirmOpen = true
-			InteractionBlocker.Visible = true
-			TweenService:Create(InteractionBlocker, T_FAST, { BackgroundTransparency = 0.65 }):Play()
-			local dlg = Instance.new("Frame")
-			dlg.AnchorPoint = Vector2.new(0.5, 0.5)
-			dlg.Position = UDim2.fromScale(0.5, 0.45)
-			dlg.Size = U2(0, 340, 0, 158)
-			dlg.BackgroundColor3 = C.Card
-			dlg.BorderSizePixel = 0
-			dlg.ZIndex = 101
-			dlg.Active = true
-			dlg.Parent = outer
-			Instance.new("UICorner", dlg).CornerRadius = UD(0, 14)
-			local dSt = Instance.new("UIStroke", dlg)
-			dSt.Thickness = TH(1.5)
-			dSt.Color = C.Red
-			local dTitle = Instance.new("TextLabel", dlg)
-			dTitle.Size = UDim2.new(1, -40, 0, 22)
-			dTitle.Position = U2(0, 20, 0, 24)
-			dTitle.BackgroundTransparency = 1
-			dTitle.Text = exitTitle
-			dTitle.Font = Enum.Font.GothamBold
-			dTitle.TextSize = TS(15)
-			dTitle.TextColor3 = C.Red
-			dTitle.ZIndex = 102
-			local dBody = Instance.new("TextLabel", dlg)
-			dBody.Size = UDim2.new(1, -40, 0, 32)
-			dBody.Position = U2(0, 20, 0, 54)
-			dBody.BackgroundTransparency = 1
-			dBody.Text = "This closes the interface and unloads every element."
-			dBody.Font = Enum.Font.GothamMedium
-			dBody.TextSize = TS(12)
-			dBody.TextColor3 = C.Muted
-			dBody.TextWrapped = true
-			dBody.ZIndex = 102
-			local btnRow = Instance.new("Frame", dlg)
-			btnRow.Size = UDim2.new(1, -40, 0, 34)
-			btnRow.Position = U2(0, 20, 1, -46)
-			btnRow.BackgroundTransparency = 1
-			btnRow.ZIndex = 102
-			local brl = Instance.new("UIListLayout", btnRow)
-			brl.FillDirection = Enum.FillDirection.Horizontal
-			brl.HorizontalAlignment = Enum.HorizontalAlignment.Center
-			brl.Padding = UD(0, 10)
-			local cancelBtn = Instance.new("TextButton", btnRow)
-			cancelBtn.Size = U2(0, 120, 0, 34)
-			cancelBtn.BackgroundColor3 = C.CardHi
-			cancelBtn.Text = "Cancel"
-			cancelBtn.Font = Enum.Font.GothamBold
-			cancelBtn.TextSize = TS(12)
-			cancelBtn.TextColor3 = C.Text
-			cancelBtn.ZIndex = 103
-			Instance.new("UICorner", cancelBtn).CornerRadius = UD(0, 10)
-			local confirmBtn = Instance.new("TextButton", btnRow)
-			confirmBtn.Size = U2(0, 120, 0, 34)
-			confirmBtn.BackgroundColor3 = C.Red
-			confirmBtn.Text = "Exit"
-			confirmBtn.Font = Enum.Font.GothamBold
-			confirmBtn.TextSize = TS(12)
-			confirmBtn.TextColor3 = Color3.new(1, 1, 1)
-			confirmBtn.ZIndex = 103
-			Instance.new("UICorner", confirmBtn).CornerRadius = UD(0, 10)
-			TweenService:Create(dlg, T_SPRING, { Position = UDim2.fromScale(0.5, 0.5) }):Play()
-			local closing = false
-			local function closeDialog()
-				if closing then return end
-				closing = true
-				TweenService:Create(InteractionBlocker, T_FAST, { BackgroundTransparency = 1 }):Play()
-				task.delay(0.12, function()
-					if dlg.Parent then dlg:Destroy() end
-					InteractionBlocker.Visible = false
-					confirmOpen = false
-				end)
-			end
-			cancelBtn.MouseButton1Click:Connect(closeDialog)
-			confirmBtn.MouseButton1Click:Connect(destroyAll)
+	local function ShowCloseConfirm()
+		if confirmOpen then return end
+		confirmOpen = true
+		InteractionBlocker.Visible = true
+		TweenService:Create(InteractionBlocker, T_FAST, { BackgroundTransparency = 0.65 }):Play()
+		local dlg = Instance.new("Frame")
+		dlg.AnchorPoint = Vector2.new(0.5, 0.5)
+		dlg.Position = UDim2.fromScale(0.5, 0.45)
+		dlg.Size = U2(0, 340, 0, 158)
+		dlg.BackgroundColor3 = C.Card
+		dlg.BorderSizePixel = 0
+		dlg.ZIndex = 101
+		dlg.Active = true
+		dlg.Parent = outer
+		Instance.new("UICorner", dlg).CornerRadius = UD(0, 14)
+		local dSt = Instance.new("UIStroke", dlg)
+		dSt.Thickness = TH(1.5)
+		dSt.Color = C.Red
+		local dIcon = Instance.new("ImageLabel", dlg)
+		dIcon.AnchorPoint = Vector2.new(0.5, 0)
+		dIcon.Position = U2(0.5, 0, 0, 14)
+		dIcon.Size = U2(0, 24, 0, 24)
+		dIcon.BackgroundTransparency = 1
+		dIcon.Image = ResolveIcon("alert-triangle")
+		dIcon.ImageColor3 = C.Red
+		dIcon.ScaleType = Enum.ScaleType.Fit
+		dIcon.ZIndex = 102
+		local dTitle = Instance.new("TextLabel", dlg)
+		dTitle.Size = UDim2.new(1, -40, 0, 20)
+		dTitle.Position = U2(0, 20, 0, 44)
+		dTitle.BackgroundTransparency = 1
+		dTitle.Text = exitTitle
+		dTitle.Font = Enum.Font.GothamBold
+		dTitle.TextSize = TS(15)
+		dTitle.TextColor3 = C.Red
+		dTitle.TextXAlignment = Enum.TextXAlignment.Center
+		dTitle.ZIndex = 102
+		local dBody = Instance.new("TextLabel", dlg)
+		dBody.Size = UDim2.new(1, -40, 0, 32)
+		dBody.Position = U2(0, 20, 0, 68)
+		dBody.BackgroundTransparency = 1
+		dBody.Text = "This closes the interface and unloads every element."
+		dBody.Font = Enum.Font.GothamMedium
+		dBody.TextSize = TS(12)
+		dBody.TextColor3 = C.Muted
+		dBody.TextWrapped = true
+		dBody.TextXAlignment = Enum.TextXAlignment.Center
+		dBody.ZIndex = 102
+		local btnRow = Instance.new("Frame", dlg)
+		btnRow.Size = UDim2.new(1, -40, 0, 34)
+		btnRow.Position = U2(0, 20, 1, -46)
+		btnRow.BackgroundTransparency = 1
+		btnRow.ZIndex = 102
+		local brl = Instance.new("UIListLayout", btnRow)
+		brl.FillDirection = Enum.FillDirection.Horizontal
+		brl.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		brl.VerticalAlignment = Enum.VerticalAlignment.Center
+		brl.SortOrder = Enum.SortOrder.LayoutOrder
+		brl.Padding = UD(0, 10)
+		local cancelBtn = Instance.new("TextButton", btnRow)
+		cancelBtn.Size = U2(0, 120, 0, 34)
+		cancelBtn.BackgroundColor3 = C.CardHi
+		cancelBtn.BorderSizePixel = 0
+		cancelBtn.Text = "Cancel"
+		cancelBtn.Font = Enum.Font.GothamBold
+		cancelBtn.TextSize = TS(12)
+		cancelBtn.TextColor3 = C.Text
+		cancelBtn.AutoButtonColor = false
+		cancelBtn.LayoutOrder = 1
+		cancelBtn.ZIndex = 103
+		Instance.new("UICorner", cancelBtn).CornerRadius = UD(0, 10)
+		local cSt2 = Instance.new("UIStroke", cancelBtn)
+		cSt2.Thickness = TH(1)
+		cSt2.Color = C.Line
+		local confirmBtn = Instance.new("TextButton", btnRow)
+		confirmBtn.Size = U2(0, 120, 0, 34)
+		confirmBtn.BackgroundColor3 = C.Red
+		confirmBtn.BorderSizePixel = 0
+		confirmBtn.Text = "Exit"
+		confirmBtn.Font = Enum.Font.GothamBold
+		confirmBtn.TextSize = TS(12)
+		confirmBtn.TextColor3 = Color3.new(1, 1, 1)
+		confirmBtn.AutoButtonColor = false
+		confirmBtn.LayoutOrder = 2
+		confirmBtn.ZIndex = 103
+		Instance.new("UICorner", confirmBtn).CornerRadius = UD(0, 10)
+		TweenService:Create(dlg, T_SPRING, { Position = UDim2.fromScale(0.5, 0.5) }):Play()
+		local closing = false
+		local function closeDialog()
+			if closing then return end
+			closing = true
+			TweenService:Create(InteractionBlocker, T_FAST, { BackgroundTransparency = 1 }):Play()
+			TweenService:Create(dlg, T_FAST, { Position = UDim2.fromScale(0.5, 0.45) }):Play()
+			task.delay(0.12, function()
+				if dlg.Parent then dlg:Destroy() end
+				InteractionBlocker.Visible = false
+				confirmOpen = false
+			end)
 		end
-		bRed.MouseButton1Click:Connect(ShowCloseConfirm)
-	else
-		bRed.MouseButton1Click:Connect(minimizeWindow)
+		cancelBtn.MouseButton1Click:Connect(closeDialog)
+		confirmBtn.MouseButton1Click:Connect(destroyAll)
 	end
+	if showExitButton then bRed.MouseButton1Click:Connect(ShowCloseConfirm) end
 
 	do
 		local dragging, dragStart, startPos = false, nil, nil
@@ -1019,7 +1024,7 @@ function KazeLarge:CreateWindow(cfg)
 		end
 		topBar.Active = true
 		topBar.InputBegan:Connect(function(input)
-			if maximized or minimized or confirmOpen then return end
+			if maximized or minimized then return end
 			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 				stop()
 				dragging = true
@@ -1065,7 +1070,7 @@ function KazeLarge:CreateWindow(cfg)
 							moved = true
 							local vp = Viewport()
 							local nx = math.clamp(math.floor(startPos.X.Offset + d.X + 0.5), MARGIN, math.max(MARGIN, vp.X - miniW - MARGIN))
-							local ny = math.clamp(math.floor(startPos.Y.Offset + d.Y + 0.5), TOP_SAFE, math.max(TOP_SAFE, vp.Y - miniW - MARGIN))
+							local ny = math.clamp(math.floor(startPos.Y.Offset + d.Y + 0.5), TOP_SAFE, math.max(TOP_SAFE, vp.Y - miniH - MARGIN))
 							miniBtn.Position = UDim2.fromOffset(nx, ny)
 						end
 					end
@@ -1096,7 +1101,8 @@ function KazeLarge:CreateWindow(cfg)
 	resizeHandle.ZIndex = 60
 	resizeHandle.Parent = outer
 	resizeHandle.MouseEnter:Connect(function()
-		if not maximized then TweenService:Create(resizeHandle, T_FAST, { ImageColor3 = KazeLarge.Accent }):Play() end
+		if maximized then return end
+		TweenService:Create(resizeHandle, T_FAST, { ImageColor3 = KazeLarge.Accent }):Play()
 	end)
 	resizeHandle.MouseLeave:Connect(function()
 		TweenService:Create(resizeHandle, T_FAST, { ImageColor3 = C.Dim }):Play()
@@ -1104,7 +1110,8 @@ function KazeLarge:CreateWindow(cfg)
 	local minRW = math.max(N(320), tonumber(cfg.MinWidth) or 0)
 	local minRH = math.max(N(240), tonumber(cfg.MinHeight) or 0)
 	do
-		local rInput, rStart, rSize, rMove, rEnd
+		local rInput, rStart, rSize = nil, nil, nil
+		local rMove, rEnd = nil, nil
 		local function stopResize()
 			rInput = nil
 			if rMove then rMove:Disconnect() rMove = nil end
@@ -1112,7 +1119,7 @@ function KazeLarge:CreateWindow(cfg)
 			UnlockCamera()
 		end
 		resizeHandle.InputBegan:Connect(function(input)
-			if maximized or minimized or confirmOpen then return end
+			if maximized or minimized then return end
 			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 				stopResize()
 				rInput = input
@@ -1158,22 +1165,40 @@ function KazeLarge:CreateWindow(cfg)
 		activeTab = tabObj
 		for _, t in ipairs(tabs) do paintTab(t, t == tabObj) end
 	end
-	addAccentListener(function()
+	table.insert(accentCallbacks, function()
 		for _, t in ipairs(tabs) do paintTab(t, t == activeTab) end
 	end)
 	table.insert(visualRefreshFns, function()
 		for _, t in ipairs(tabs) do paintTab(t, t == activeTab) end
 	end)
 
+	local function setOpenButtonSize(size)
+		local w, h
+		if typeof(size) == "UDim2" then
+			w, h = size.X.Offset, size.Y.Offset
+		elseif type(size) == "number" then
+			w, h = size, size
+		else
+			return false
+		end
+		miniW = N(math.clamp(w, 28, 128))
+		miniH = N(math.clamp(h, 28, 128))
+		miniBtn.Size = UDim2.fromOffset(miniW, miniH)
+		local iconSize = math.max(14, math.floor(math.min(miniW, miniH) * 0.44))
+		miniIcon.Size = UDim2.fromOffset(iconSize, iconSize)
+		miniCorner.CornerRadius = UDim.new(0, math.max(N(8), math.floor(math.min(miniW, miniH) * 0.22)))
+		return true
+	end
+
 	local winApi = {
 		ScreenGui = ScreenGui,
 		OpenButtonGui = OpenButtonGui,
 		OpenButton = miniBtn,
+		SetOpenButtonSize = function(_, size) return setOpenButtonSize(size) end,
 		Frame = outer,
 		Minimize = function() minimizeWindow() end,
 		Show = function() restoreWindow(true) end,
 		ToggleVisible = function() if minimized then restoreWindow(true) else minimizeWindow() end end,
-		SetOpenButtonSize = function(_, px) setOpenButtonSize(px) end,
 		SetStatus = function() end,
 		SetAccent = function(_, col) setAccent(col) end,
 		Notify = function(_, nCfg) return KazeLarge:Notify(nCfg) end,
@@ -1286,13 +1311,11 @@ function KazeLarge:CreateWindow(cfg)
 		end
 		table.insert(relayoutFns, layoutColumns)
 		local function applySearch()
-			local rawQ = searchBox.Text
-			clearSearchBtn.Visible = rawQ ~= ""
-			local q = string.lower(rawQ)
+			local q = string.lower(searchBox.Text)
 			for _, g in ipairs(tabObj.Groups) do
 				local any = false
 				for _, e in ipairs(g.Entries) do
-					local match = q == "" or (e.Title ~= "" and string.find(e.Title, q, 1, true) ~= nil)
+					local match = q == "" or string.find(e.Title, q, 1, true) ~= nil
 					e.Row.Visible = match
 					for _, extra in ipairs(e.Extras or {}) do
 						extra.Visible = match and (extra:GetAttribute("KazeOpen") == true)
@@ -1393,7 +1416,7 @@ function KazeLarge:CreateWindow(cfg)
 						applyPill(state, instant)
 					end
 					applyState(state, true)
-					local accFn = addAccentListener(function(c) if state and typeof(c) == "Color3" then pill.BackgroundColor3 = c end end)
+					table.insert(accentCallbacks, function(c) if state and typeof(c) == "Color3" then pill.BackgroundColor3 = c end end)
 					local click = Instance.new("TextButton")
 					click.Size = UDim2.fromScale(1, 1)
 					click.BackgroundTransparency = 1
@@ -1411,7 +1434,7 @@ function KazeLarge:CreateWindow(cfg)
 					end }
 					a.OnChanged = function(_, fn) cb = ChainCallback(cb, fn) end
 					RegFlag(t2.Flag, a.GetValue, function(v) a:SetValue(v) end)
-					return FinishElement(a, t2.Flag, row, function() removeAccentListener(accFn) end)
+					return FinishElement(a, t2.Flag, row)
 				end
 
 				function api:Slider(sCfg)
@@ -1421,18 +1444,30 @@ function KazeLarge:CreateWindow(cfg)
 					if maxV < minV then minV, maxV = maxV, minV end
 					local suffix = tostring(sCfg.Suffix or "")
 					local cb = sCfg.Callback
-					local step = tonumber(sCfg.Increment) or sCfg.Step or 1
-					if step <= 0 then step = 1 end
-					local dec = math.clamp(math.floor(tonumber(sCfg.Decimals) or 0), 0, 6)
+					local function countDec(n)
+						local s = string.format("%.6f", n)
+						s = string.gsub(s, "0+$", "")
+						local f = string.match(s, "%.(%d*)$")
+						return f and #f or 0
+					end
+					local autoDec = math.max(countDec(minV), countDec(maxV), countDec(tonumber(sCfg.Default) or minV))
+					local step = tonumber(sCfg.Increment) or sCfg.Step
+					if not step or step <= 0 then step = (autoDec > 0) and (10 ^ -autoDec) or 1 end
+					local dec = math.clamp(math.floor(tonumber(sCfg.Decimals) or math.max(autoDec, countDec(step))), 0, 6)
 					local function snap(v)
 						v = math.clamp(tonumber(v) or minV, minV, maxV)
 						v = minV + math.floor((v - minV) / step + 0.5) * step
 						v = math.clamp(v, minV, maxV)
-						return dec > 0 and tonumber(string.format("%." .. dec .. "f", v)) or v
+						return tonumber(string.format("%." .. dec .. "f", v))
+					end
+					local function fmt(v)
+						if dec > 0 then return string.format("%." .. dec .. "f", v) end
+						return tostring(v)
 					end
 					local val = snap(sCfg.Default ~= nil and sCfg.Default or minV)
+					local titleStr = tostring(sCfg.Title or "")
 					local row = newRow(46)
-					local lbl = rowLabel(row, sCfg.Icon or "sliders-horizontal", sCfg.Title, 250)
+					local lbl = rowLabel(row, sCfg.Icon or "sliders-horizontal", titleStr, 250)
 					local valLbl = Instance.new("TextLabel")
 					valLbl.AnchorPoint = Vector2.new(1, 0.5)
 					valLbl.Size = U2(0, 56, 1, 0)
@@ -1441,8 +1476,9 @@ function KazeLarge:CreateWindow(cfg)
 					valLbl.Font = Enum.Font.GothamBold
 					valLbl.TextSize = TS(13)
 					valLbl.TextXAlignment = Enum.TextXAlignment.Right
+					valLbl.TextYAlignment = Enum.TextYAlignment.Center
 					valLbl.TextColor3 = KazeLarge.Accent
-					valLbl.Text = tostring(val) .. suffix
+					valLbl.Text = fmt(val) .. suffix
 					valLbl.Parent = row
 					local track = Instance.new("Frame")
 					track.AnchorPoint = Vector2.new(0, 0.5)
@@ -1458,7 +1494,7 @@ function KazeLarge:CreateWindow(cfg)
 					fill.BorderSizePixel = 0
 					fill.Parent = track
 					Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
-					local accFn = addAccentListener(function(c)
+					table.insert(accentCallbacks, function(c)
 						if typeof(c) == "Color3" then
 							valLbl.TextColor3 = c
 							fill.BackgroundColor3 = c
@@ -1481,13 +1517,15 @@ function KazeLarge:CreateWindow(cfg)
 						local lblW = math.max(50, w - N(40) - N(210))
 						lbl.Size = UDim2.new(0, lblW, 1, 0)
 						local sz = MeasureText(lbl.Text, TS(13), Enum.Font.GothamMedium, lblW)
-						row.Size = UDim2.new(1, 0, 0, math.max(N(46), math.ceil(sz.Y) + N(20)))
+						local h = math.max(N(46), math.ceil(sz.Y) + N(20))
+						row.Size = UDim2.new(1, 0, 0, h)
 					end
 					layoutSlider()
 					table.insert(relayoutFns, layoutSlider)
+					task.defer(layoutSlider)
 					local function setVal(v, fire)
 						val = snap(v)
-						valLbl.Text = tostring(val) .. suffix
+						valLbl.Text = fmt(val) .. suffix
 						local pct = (maxV > minV) and ((val - minV) / (maxV - minV)) or 0
 						fill.Size = UDim2.new(pct, 0, 1, 0)
 						knob.Position = UDim2.new(pct, 0, 0.5, 0)
@@ -1537,7 +1575,6 @@ function KazeLarge:CreateWindow(cfg)
 					a.OnChanged = function(_, fn) cb = ChainCallback(cb, fn) end
 					RegFlag(sCfg.Flag, a.GetValue, function(v) a:SetValue(v) end)
 					return FinishElement(a, sCfg.Flag, row, function()
-						removeAccentListener(accFn)
 						for i, fn in ipairs(relayoutFns) do
 							if fn == layoutSlider then table.remove(relayoutFns, i) break end
 						end
@@ -1563,16 +1600,19 @@ function KazeLarge:CreateWindow(cfg)
 					valLbl.BackgroundTransparency = 1
 					valLbl.Font = Enum.Font.GothamBold
 					valLbl.TextSize = TS(13)
+					valLbl.TextXAlignment = Enum.TextXAlignment.Center
+					valLbl.TextYAlignment = Enum.TextYAlignment.Center
 					valLbl.TextColor3 = KazeLarge.Accent
 					valLbl.Text = tostring(val) .. suffix
 					valLbl.Parent = row
-					local accFn = addAccentListener(function(c) if typeof(c) == "Color3" then valLbl.TextColor3 = c end end)
+					table.insert(accentCallbacks, function(c) if typeof(c) == "Color3" then valLbl.TextColor3 = c end end)
 					local function makeBtn(off, glyph)
 						local b = Instance.new("TextButton")
 						b.AnchorPoint = Vector2.new(1, 0.5)
 						b.Position = U2(1, off, 0.5, 0)
 						b.Size = U2(0, 26, 0, 26)
 						b.BackgroundColor3 = C.CardHi
+						b.BorderSizePixel = 0
 						b.Text = glyph
 						b.Font = Enum.Font.GothamBold
 						b.TextSize = TS(14)
@@ -1580,6 +1620,11 @@ function KazeLarge:CreateWindow(cfg)
 						b.AutoButtonColor = false
 						b.Parent = row
 						Instance.new("UICorner", b).CornerRadius = UD(0, 8)
+						local bs = Instance.new("UIStroke", b)
+						bs.Thickness = TH(1)
+						bs.Color = C.Line
+						b.MouseEnter:Connect(function() TweenService:Create(b, T_FAST, { BackgroundColor3 = C.Line }):Play() end)
+						b.MouseLeave:Connect(function() TweenService:Create(b, T_FAST, { BackgroundColor3 = C.CardHi }):Play() end)
 						return b
 					end
 					local minus = makeBtn(-96, "-")
@@ -1595,7 +1640,7 @@ function KazeLarge:CreateWindow(cfg)
 					local a = { Frame = row, GetValue = function() return val end, SetValue = function(_, v) setVal(tonumber(v) or minV, true) end }
 					a.OnChanged = function(_, fn) cb = ChainCallback(cb, fn) end
 					RegFlag(sCfg.Flag, a.GetValue, function(v) a:SetValue(v) end)
-					return FinishElement(a, sCfg.Flag, row, function() removeAccentListener(accFn) end)
+					return FinishElement(a, sCfg.Flag, row)
 				end
 
 				function api:Button(bCfg)
@@ -1616,20 +1661,26 @@ function KazeLarge:CreateWindow(cfg)
 					press.Size = UDim2.new(1, -N(12), 1, -N(8))
 					press.BackgroundColor3 = C.CardHi
 					press.BackgroundTransparency = 0.35
+					press.BorderSizePixel = 0
 					press.Parent = row
 					Instance.new("UICorner", press).CornerRadius = UD(0, 10)
 					local pSt = Instance.new("UIStroke", press)
 					pSt.Thickness = TH(1)
 					pSt.Color = C.Line
 					pSt.Transparency = 0.25
+					local pressScale = Instance.new("UIScale", press)
+					pressScale.Scale = 1
 					local LEFT = N(16)
 					local titleLab = Instance.new("TextLabel")
 					titleLab.BackgroundTransparency = 1
 					titleLab.Font = Enum.Font.GothamBold
 					titleLab.TextSize = TS(13)
 					titleLab.TextXAlignment = Enum.TextXAlignment.Left
+					titleLab.TextYAlignment = Enum.TextYAlignment.Top
+					titleLab.TextWrapped = true
 					titleLab.TextColor3 = C.Text
 					titleLab.Text = title
+					titleLab.ZIndex = 2
 					titleLab.Parent = press
 					local descLab
 					if desc ~= "" then
@@ -1638,9 +1689,11 @@ function KazeLarge:CreateWindow(cfg)
 						descLab.Font = Enum.Font.GothamMedium
 						descLab.TextSize = TS(12)
 						descLab.TextXAlignment = Enum.TextXAlignment.Left
+						descLab.TextYAlignment = Enum.TextYAlignment.Top
 						descLab.TextWrapped = true
 						descLab.TextColor3 = C.Muted
 						descLab.Text = desc
+						descLab.ZIndex = 2
 						descLab.Parent = press
 					end
 					local arrow = Instance.new("ImageLabel")
@@ -1651,21 +1704,28 @@ function KazeLarge:CreateWindow(cfg)
 					arrow.ScaleType = Enum.ScaleType.Fit
 					arrow.Image = isLocked and LOCK_ICON or ARROW_ICON
 					arrow.ImageColor3 = C.Muted
+					arrow.ZIndex = 3
 					arrow.Parent = press
 					local click = Instance.new("TextButton")
 					click.Size = UDim2.fromScale(1, 1)
 					click.BackgroundTransparency = 1
 					click.Text = ""
 					click.AutoButtonColor = false
+					click.ZIndex = 4
 					click.Parent = press
 					local function layout()
 						local W = row.AbsoluteSize.X
 						if W <= 0 then W = N(320) end
 						local pressW = math.max(80, W - N(12))
 						local textW = math.max(50, pressW - LEFT - N(36))
-						local tH = math.max(N(18), math.ceil(MeasureText(titleLab.Text, TS(13), Enum.Font.GothamBold, textW).Y))
-						local dH = descLab and math.max(N(14), math.ceil(MeasureText(descLab.Text, TS(12), Enum.Font.GothamMedium, textW).Y)) or 0
-						local blockH = tH + (dH > 0 and (N(3) + dH) or 0)
+						local tSz = MeasureText(titleLab.Text, TS(13), Enum.Font.GothamBold, textW)
+						local tH = math.max(N(18), math.ceil(tSz.Y))
+						local dH = 0
+						if descLab and descLab.Text ~= "" then
+							local sz = MeasureText(descLab.Text, TS(12), Enum.Font.GothamMedium, textW)
+							dH = math.max(N(14), math.ceil(sz.Y))
+						end
+						local blockH = tH + ((dH > 0) and (N(3) + dH) or 0)
 						local pressH = math.max(N(38), blockH + N(16))
 						row.Size = UDim2.new(1, 0, 0, pressH + N(8))
 						local top = math.floor((pressH - blockH) / 2)
@@ -1678,8 +1738,45 @@ function KazeLarge:CreateWindow(cfg)
 					end
 					layout()
 					table.insert(relayoutFns, layout)
+					task.defer(layout)
+					local hovering = false
+					local function paintHover(on)
+						TweenService:Create(press, T_FAST, { BackgroundTransparency = on and 0.08 or 0.35 }):Play()
+						TweenService:Create(pSt, T_FAST, { Color = on and KazeLarge.Accent or C.Line, Transparency = on and 0 or 0.25 }):Play()
+						TweenService:Create(arrow, T_FAST, { ImageColor3 = on and C.Text or C.Muted, Position = on and U2(1, -9, 0.5, 0) or U2(1, -12, 0.5, 0) }):Play()
+					end
+					click.MouseEnter:Connect(function()
+						if isLocked then return end
+						hovering = true
+						paintHover(true)
+					end)
+					click.MouseLeave:Connect(function()
+						hovering = false
+						paintHover(false)
+						TweenService:Create(pressScale, T_SPRING, { Scale = 1 }):Play()
+					end)
+					click.MouseButton1Down:Connect(function()
+						if isLocked then return end
+						TweenService:Create(pressScale, T_FAST, { Scale = 0.97 }):Play()
+					end)
+					click.MouseButton1Up:Connect(function()
+						TweenService:Create(pressScale, T_SPRING, { Scale = 1 }):Play()
+					end)
 					click.MouseButton1Click:Connect(function()
-						if not isLocked and typeof(cb) == "function" then task.spawn(cb) end
+						if isLocked then return end
+						if typeof(cb) == "function" then task.spawn(cb) end
+					end)
+					click.InputEnded:Connect(function(input)
+						if input.UserInputType == Enum.UserInputType.Touch then
+							TweenService:Create(pressScale, T_SPRING, { Scale = 1 }):Play()
+							if hovering then
+								hovering = false
+								paintHover(false)
+							end
+						end
+					end)
+					table.insert(accentCallbacks, function(c)
+						if typeof(c) == "Color3" and hovering then pSt.Color = c end
 					end)
 					register(row, title)
 					local a = {
@@ -1692,9 +1789,16 @@ function KazeLarge:CreateWindow(cfg)
 						SetLocked = function(_, s)
 							isLocked = s ~= false
 							arrow.Image = isLocked and LOCK_ICON or ARROW_ICON
+							if isLocked then
+								hovering = false
+								paintHover(false)
+							end
 						end,
-						Fire = function() if not isLocked and typeof(cb) == "function" then task.spawn(cb) end end,
+						Fire = function()
+							if not isLocked and typeof(cb) == "function" then task.spawn(cb) end
+						end,
 					}
+					a.OnChanged = function(_, fn) cb = ChainCallback(cb, fn) end
 					return FinishElement(a, nil, row, function()
 						for i, fn in ipairs(relayoutFns) do
 							if fn == layout then table.remove(relayoutFns, i) break end
@@ -1708,43 +1812,85 @@ function KazeLarge:CreateWindow(cfg)
 					row.Size = UDim2.new(1, 0, 0, 0)
 					row.AutomaticSize = Enum.AutomaticSize.Y
 					row.BackgroundTransparency = 1
+					row.ClipsDescendants = true
 					row.LayoutOrder = nextOrder()
 					row.Parent = contentFrame
 					local rp = Instance.new("UIPadding", row)
-					rp.PaddingTop = UD(0, 10) rp.PaddingBottom = UD(0, 12) rp.PaddingLeft = UD(0, 16) rp.PaddingRight = UD(0, 16)
-					local rl2 = Instance.new("UIListLayout", row) rl2.Padding = UD(0, 4)
+					rp.PaddingTop = UD(0, 10)
+					rp.PaddingBottom = UD(0, 12)
+					rp.PaddingLeft = UD(0, 16)
+					rp.PaddingRight = UD(0, 16)
+					local rl2 = Instance.new("UIListLayout", row)
+					rl2.SortOrder = Enum.SortOrder.LayoutOrder
+					rl2.Padding = UD(0, 4)
 					local tl = Instance.new("TextLabel")
-					tl.Size = UDim2.new(1, 0, 0, 0) tl.AutomaticSize = Enum.AutomaticSize.Y tl.BackgroundTransparency = 1
-					tl.Font = Enum.Font.GothamBold tl.TextSize = TS(13) tl.TextXAlignment = Enum.TextXAlignment.Left tl.TextWrapped = true
-					tl.TextColor3 = C.Text tl.Text = tostring(pCfg.Title or "") tl.LayoutOrder = 1 tl.Parent = row
+					tl.Size = UDim2.new(1, 0, 0, 0)
+					tl.AutomaticSize = Enum.AutomaticSize.Y
+					tl.BackgroundTransparency = 1
+					tl.Font = Enum.Font.GothamBold
+					tl.TextSize = TS(13)
+					tl.TextXAlignment = Enum.TextXAlignment.Left
+					tl.TextWrapped = true
+					tl.TextColor3 = C.Text
+					tl.Text = tostring(pCfg.Title or "")
+					tl.LayoutOrder = 1
+					tl.Parent = row
 					local bl = Instance.new("TextLabel")
-					bl.Size = UDim2.new(1, 0, 0, 0) bl.AutomaticSize = Enum.AutomaticSize.Y tl.BackgroundTransparency = 1
-					bl.Font = Enum.Font.GothamMedium tl.TextSize = TS(12) tl.TextXAlignment = Enum.TextXAlignment.Left tl.TextWrapped = true
-					bl.TextColor3 = C.Muted tl.Text = tostring(pCfg.Content or "") tl.LayoutOrder = 2 tl.Parent = row
+					bl.Size = UDim2.new(1, 0, 0, 0)
+					bl.AutomaticSize = Enum.AutomaticSize.Y
+					bl.BackgroundTransparency = 1
+					bl.Font = Enum.Font.GothamMedium
+					bl.TextSize = TS(12)
+					bl.TextXAlignment = Enum.TextXAlignment.Left
+					bl.TextYAlignment = Enum.TextYAlignment.Top
+					bl.TextWrapped = true
+					bl.TextColor3 = C.Muted
+					bl.Text = tostring(pCfg.Content or "")
+					bl.LayoutOrder = 2
+					bl.Parent = row
 					register(row, pCfg.Title)
-					return FinishElement({ Frame = row, GetValue = function() return bl.Text end, SetValue = function(_, t, b)
+					local a = { Frame = row, GetValue = function() return bl.Text end, SetValue = function(_, t, b)
 						if t ~= nil then tl.Text = tostring(t) end
 						if b ~= nil then bl.Text = tostring(b) end
-					end }, nil, row)
+					end }
+					return FinishElement(a, nil, row)
 				end
 
 				function api:Label(txt)
 					local row = Instance.new("Frame")
-					row.Size = UDim2.new(1, 0, 0, 0) row.AutomaticSize = Enum.AutomaticSize.Y row.BackgroundTransparency = 1
-					row.LayoutOrder = nextOrder() row.Parent = contentFrame
+					row.Size = UDim2.new(1, 0, 0, 0)
+					row.AutomaticSize = Enum.AutomaticSize.Y
+					row.BackgroundTransparency = 1
+					row.ClipsDescendants = true
+					row.LayoutOrder = nextOrder()
+					row.Parent = contentFrame
 					local rp = Instance.new("UIPadding", row)
-					rp.PaddingTop = UD(0, 9) rp.PaddingBottom = UD(0, 9) rp.PaddingLeft = UD(0, 16) rp.PaddingRight = UD(0, 16)
+					rp.PaddingTop = UD(0, 9)
+					rp.PaddingBottom = UD(0, 9)
+					rp.PaddingLeft = UD(0, 16)
+					rp.PaddingRight = UD(0, 16)
 					local lb = Instance.new("TextLabel")
-					lb.Size = UDim2.new(1, 0, 0, 0) lb.AutomaticSize = Enum.AutomaticSize.Y lb.BackgroundTransparency = 1
-					lb.Font = Enum.Font.GothamMedium lb.TextSize = TS(12) lb.TextXAlignment = Enum.TextXAlignment.Left lb.TextWrapped = true
-					lb.TextColor3 = C.Dim lb.Text = tostring(txt or "") lb.Parent = row
+					lb.Size = UDim2.new(1, 0, 0, 0)
+					lb.AutomaticSize = Enum.AutomaticSize.Y
+					lb.BackgroundTransparency = 1
+					lb.Font = Enum.Font.GothamMedium
+					lb.TextSize = TS(12)
+					lb.TextXAlignment = Enum.TextXAlignment.Left
+					lb.TextYAlignment = Enum.TextYAlignment.Top
+					lb.TextWrapped = true
+					lb.TextColor3 = C.Dim
+					lb.Text = tostring(txt or "")
+					lb.Parent = row
 					register(row, txt)
 					return FinishElement({ Frame = row, SetText = function(_, t) lb.Text = tostring(t or "") end }, nil, row)
 				end
 
 				function api:Separator()
 					local row = Instance.new("Frame")
-					row.Size = U2(1, 0, 0, 6) row.BackgroundTransparency = 1 row.LayoutOrder = nextOrder() row.Parent = contentFrame
+					row.Size = U2(1, 0, 0, 6)
+					row.BackgroundTransparency = 1
+					row.LayoutOrder = nextOrder()
+					row.Parent = contentFrame
 					register(row, "")
 					return FinishElement({ Frame = row }, nil, row)
 				end
@@ -1755,17 +1901,35 @@ function KazeLarge:CreateWindow(cfg)
 					local row = newRow(46)
 					rowLabel(row, tbCfg.Icon or "type", tbCfg.Title, 180)
 					local field = Instance.new("Frame")
-					field.AnchorPoint = Vector2.new(1, 0.5) field.Position = U2(1, -14, 0.5, 0) field.Size = U2(0, 150, 0, 28)
-					field.BackgroundColor3 = C.Window field.Parent = row
+					field.AnchorPoint = Vector2.new(1, 0.5)
+					field.Position = U2(1, -14, 0.5, 0)
+					field.Size = U2(0, 150, 0, 28)
+					field.BackgroundColor3 = C.Window
+					field.BorderSizePixel = 0
+					field.Parent = row
 					Instance.new("UICorner", field).CornerRadius = UD(0, 7)
+					local fSt = Instance.new("UIStroke", field)
+					fSt.Thickness = TH(1)
+					fSt.Color = C.Line
 					local box = Instance.new("TextBox")
-					box.Size = U2(1, -14, 1, 0) box.Position = U2(0, 7, 0, 0) box.BackgroundTransparency = 1
-					box.Font = Enum.Font.GothamMedium box.TextSize = TS(12) box.TextColor3 = C.Text box.PlaceholderColor3 = C.Dim
-					box.PlaceholderText = tostring(tbCfg.Placeholder or "Type here...") box.Text = tostring(tbCfg.Default or "")
-					box.ClearTextOnFocus = false box.TextXAlignment = Enum.TextXAlignment.Left box.Parent = field
-					box.FocusLost:Connect(function(enter) if typeof(cb) == "function" then task.spawn(cb, box.Text, enter) end end)
+					box.Size = U2(1, -14, 1, 0)
+					box.Position = U2(0, 7, 0, 0)
+					box.BackgroundTransparency = 1
+					box.Font = Enum.Font.GothamMedium
+					box.TextSize = TS(12)
+					box.TextColor3 = C.Text
+					box.PlaceholderColor3 = C.Dim
+					box.PlaceholderText = tostring(tbCfg.Placeholder or "Type here...")
+					box.Text = tostring(tbCfg.Default or "")
+					box.ClearTextOnFocus = false
+					box.TextXAlignment = Enum.TextXAlignment.Left
+					box.Parent = field
+					box.FocusLost:Connect(function(enter)
+						if typeof(cb) == "function" then task.spawn(cb, box.Text, enter) end
+					end)
 					register(row, tbCfg.Title)
 					local a = { Frame = row, GetValue = function() return box.Text end, SetValue = function(_, v) box.Text = tostring(v or "") end }
+					a.OnChanged = function(_, fn) cb = ChainCallback(cb, fn) end
 					RegFlag(tbCfg.Flag, a.GetValue, function(v) a:SetValue(v) end)
 					return FinishElement(a, tbCfg.Flag, row)
 				end
@@ -1778,58 +1942,153 @@ function KazeLarge:CreateWindow(cfg)
 					local open = false
 					local selectedSingle = tostring(dCfg.Default or opts[1] or "")
 					local selectedMulti = {}
-					if isMulti and type(dCfg.Default) == "table" then
-						for _, v in ipairs(dCfg.Default) do selectedMulti[tostring(v)] = true end
+					if isMulti then
+						if type(dCfg.Default) == "table" then
+							for _, v in ipairs(dCfg.Default) do selectedMulti[tostring(v)] = true end
+						elseif dCfg.Default then
+							selectedMulti[tostring(dCfg.Default)] = true
+						end
 					end
 					local row = newRow(46)
 					rowLabel(row, dCfg.Icon or "chevron-down", dCfg.Title, 170)
 					local valLbl = Instance.new("TextLabel")
-					valLbl.AnchorPoint = Vector2.new(1, 0.5) valLbl.Size = U2(0, 110, 1, 0) valLbl.Position = U2(1, -34, 0.5, 0)
-					valLbl.BackgroundTransparency = 1 valLbl.Font = Enum.Font.GothamMedium valLbl.TextSize = TS(12)
-					valLbl.TextXAlignment = Enum.TextXAlignment.Right valLbl.TextColor3 = C.Muted valLbl.Parent = row
+					valLbl.AnchorPoint = Vector2.new(1, 0.5)
+					valLbl.Size = U2(0, 110, 1, 0)
+					valLbl.Position = U2(1, -34, 0.5, 0)
+					valLbl.BackgroundTransparency = 1
+					valLbl.Font = Enum.Font.GothamMedium
+					valLbl.TextSize = TS(12)
+					valLbl.TextXAlignment = Enum.TextXAlignment.Right
+					valLbl.TextYAlignment = Enum.TextYAlignment.Center
+					valLbl.TextWrapped = true
+					valLbl.TextColor3 = C.Muted
+					valLbl.Parent = row
 					local chev = Instance.new("ImageLabel")
-					chev.Size = U2(0, 14, 0, 14) chev.AnchorPoint = Vector2.new(1, 0.5) chev.Position = U2(1, -14, 0.5, 0)
-					chev.BackgroundTransparency = 1 chev.Image = CHEVRON_ICON chev.ImageColor3 = C.Dim chev.Parent = row
+					chev.Size = U2(0, 14, 0, 14)
+					chev.AnchorPoint = Vector2.new(1, 0.5)
+					chev.Position = U2(1, -14, 0.5, 0)
+					chev.BackgroundTransparency = 1
+					chev.ScaleType = Enum.ScaleType.Fit
+					chev.Image = CHEVRON_ICON
+					chev.ImageColor3 = C.Dim
+					chev.Parent = row
 					local menu = Instance.new("Frame")
-					menu.Size = UDim2.new(1, 0, 0, 0) menu.AutomaticSize = Enum.AutomaticSize.Y menu.BackgroundColor3 = C.Window
-					menu.Visible = false menu.LayoutOrder = nextOrder() menu.Parent = menuParent menu:SetAttribute("KazeOpen", false)
+					menu.Size = UDim2.new(1, 0, 0, 0)
+					menu.AutomaticSize = Enum.AutomaticSize.Y
+					menu.BackgroundColor3 = C.Window
+					menu.BorderSizePixel = 0
+					menu.Visible = false
+					menu.LayoutOrder = nextOrder()
+					menu.Parent = menuParent
+					menu:SetAttribute("KazeOpen", false)
 					Instance.new("UICorner", menu).CornerRadius = UD(0, 9)
-					local mPad = Instance.new("UIPadding", menu) mPad.PaddingTop = UD(0, 4) mPad.PaddingBottom = UD(0, 4) mPad.PaddingLeft = UD(0, 10) mPad.PaddingRight = UD(0, 10)
-					local mLay = Instance.new("UIListLayout", menu) mLay.Padding = UD(0, 3)
+					local mPad = Instance.new("UIPadding", menu)
+					mPad.PaddingTop = UD(0, 4)
+					mPad.PaddingBottom = UD(0, 4)
+					mPad.PaddingLeft = UD(0, 10)
+					mPad.PaddingRight = UD(0, 10)
+					local mLay = Instance.new("UIListLayout", menu)
+					mLay.SortOrder = Enum.SortOrder.LayoutOrder
+					mLay.Padding = UD(0, 3)
+					local function CountSel()
+						local n = 0
+						for _, v in pairs(selectedMulti) do if v then n = n + 1 end end
+						return n
+					end
 					local function Collect()
 						local out = {}
-						for _, o in ipairs(opts) do local s = tostring(o) if selectedMulti[s] then out[#out + 1] = s end end
+						for _, o in ipairs(opts) do
+							local s = tostring(o)
+							if selectedMulti[s] then out[#out + 1] = s end
+						end
 						return out
 					end
 					local function HeaderText()
 						if isMulti then
-							local c = Collect()
-							return #c == 0 and "None" or (#c == 1 and c[1] or (#c .. " Selected"))
+							local n = CountSel()
+							if n == 0 then return "None" end
+							if n == 1 then return Collect()[1] or "None" end
+							return n .. " Selected"
 						end
 						return selectedSingle
 					end
 					local items = {}
+					local function paintItem(rec)
+						local active = isMulti and (selectedMulti[rec.Text] == true) or (selectedSingle == rec.Text)
+						rec.Btn.BackgroundColor3 = active and C.CardHi or C.Window
+						rec.Btn.TextColor3 = active and C.Text or C.Muted
+						if rec.Ind then
+							rec.Ind.BackgroundColor3 = active and KazeLarge.Accent or C.Window
+							rec.Tick.Visible = active
+						end
+					end
 					local function rebuild()
 						for _, rec in ipairs(items) do rec.Btn:Destroy() end
 						items = {}
 						for i, o in ipairs(opts) do
 							local s = tostring(o)
 							local item = Instance.new("TextButton")
-							item.Size = U2(1, 0, 0, 26) item.BackgroundColor3 = C.Window item.Font = Enum.Font.GothamMedium
-							item.TextSize = TS(12) item.TextXAlignment = Enum.TextXAlignment.Left item.TextColor3 = C.Muted
-							item.Text = "  " .. s item.LayoutOrder = i item.AutoButtonColor = false item.Parent = menu
+							item.Size = U2(1, 0, 0, 26)
+							item.BackgroundColor3 = C.Window
+							item.BorderSizePixel = 0
+							item.Font = Enum.Font.GothamMedium
+							item.TextSize = TS(12)
+							item.TextXAlignment = Enum.TextXAlignment.Left
+							item.TextColor3 = C.Muted
+							item.Text = "  " .. s
+							item.LayoutOrder = i
+							item.AutoButtonColor = false
+							item.Parent = menu
 							Instance.new("UICorner", item).CornerRadius = UD(0, 6)
 							local rec = { Btn = item, Text = s }
+							if isMulti then
+								local ind = Instance.new("Frame")
+								ind.AnchorPoint = Vector2.new(1, 0.5)
+								ind.Position = U2(1, -8, 0.5, 0)
+								ind.Size = U2(0, 12, 0, 12)
+								ind.BackgroundColor3 = C.Window
+								ind.BorderSizePixel = 0
+								ind.Parent = item
+								Instance.new("UICorner", ind).CornerRadius = UD(0, 4)
+								local indSt = Instance.new("UIStroke", ind)
+								indSt.Thickness = TH(1)
+								indSt.Color = C.Line
+								local tick = Instance.new("Frame")
+								tick.Size = UDim2.fromScale(1, 1)
+								tick.BackgroundTransparency = 1
+								tick.Visible = false
+								tick.Parent = ind
+								local function arm(w, xs, ys, rot)
+									local a = Instance.new("Frame")
+									a.Size = U2(0, w, 0, 2)
+									a.AnchorPoint = Vector2.new(0.5, 0.5)
+									a.Position = UDim2.new(xs, 0, ys, 0)
+									a.Rotation = rot
+									a.BackgroundColor3 = Color3.new(1, 1, 1)
+									a.BorderSizePixel = 0
+									a.Parent = tick
+									Instance.new("UICorner", a).CornerRadius = UDim.new(1, 0)
+								end
+								arm(4, 0.36, 0.62, 45)
+								arm(7, 0.62, 0.42, -45)
+								rec.Ind = ind
+								rec.Tick = tick
+							end
+							paintItem(rec)
 							item.MouseButton1Click:Connect(function()
 								if isMulti then
 									selectedMulti[s] = not selectedMulti[s]
+									paintItem(rec)
 									valLbl.Text = HeaderText()
 									if typeof(cb) == "function" then task.spawn(cb, Collect()) end
 								else
 									selectedSingle = s
 									valLbl.Text = HeaderText()
-									open = false menu.Visible = false menu:SetAttribute("KazeOpen", false)
-									chev.Rotation = 0
+									for _, r2 in ipairs(items) do paintItem(r2) end
+									open = false
+									menu.Visible = false
+									menu:SetAttribute("KazeOpen", false)
+									TweenService:Create(chev, T_SPRING, { Rotation = 0 }):Play()
 									if typeof(cb) == "function" then task.spawn(cb, selectedSingle) end
 								end
 							end)
@@ -1838,11 +2097,21 @@ function KazeLarge:CreateWindow(cfg)
 					end
 					rebuild()
 					valLbl.Text = HeaderText()
-					local click = Instance.new("TextButton") click.Size = UDim2.fromScale(1, 1) click.BackgroundTransparency = 1 click.Text = "" click.Parent = row
+					table.insert(accentCallbacks, function(c)
+						if typeof(c) ~= "Color3" then return end
+						for _, rec in ipairs(items) do paintItem(rec) end
+					end)
+					local click = Instance.new("TextButton")
+					click.Size = UDim2.fromScale(1, 1)
+					click.BackgroundTransparency = 1
+					click.Text = ""
+					click.Parent = row
 					HoverRow(row, click)
 					click.MouseButton1Click:Connect(function()
-						open = not open menu.Visible = open menu:SetAttribute("KazeOpen", open)
-						chev.Rotation = open and 180 or 0
+						open = not open
+						menu.Visible = open
+						menu:SetAttribute("KazeOpen", open)
+						TweenService:Create(chev, T_SPRING, { Rotation = open and 180 or 0 }):Play()
 					end)
 					register(row, dCfg.Title, { menu })
 					local a = {
@@ -1851,14 +2120,23 @@ function KazeLarge:CreateWindow(cfg)
 						SetValue = function(_, v)
 							if isMulti then
 								selectedMulti = {}
-								if type(v) == "table" then for _, x in ipairs(v) do selectedMulti[tostring(x)] = true end end
+								if type(v) == "table" then
+									for _, x in ipairs(v) do selectedMulti[tostring(x)] = true end
+								end
 							else
 								selectedSingle = tostring(v or "")
 							end
 							valLbl.Text = HeaderText()
+							for _, rec in ipairs(items) do paintItem(rec) end
+							if typeof(cb) == "function" then task.spawn(cb, isMulti and Collect() or selectedSingle) end
 						end,
-						Refresh = function(_, newOpts) opts = type(newOpts) == "table" and newOpts or {} rebuild() valLbl.Text = HeaderText() end,
+						Refresh = function(_, newOpts)
+							opts = type(newOpts) == "table" and newOpts or {}
+							rebuild()
+							valLbl.Text = HeaderText()
+						end,
 					}
+					a.OnChanged = function(_, fn) cb = ChainCallback(cb, fn) end
 					RegFlag(dCfg.Flag, a.GetValue, function(v) a:SetValue(v) end)
 					return FinishElement(a, dCfg.Flag, row)
 				end
@@ -1875,72 +2153,180 @@ function KazeLarge:CreateWindow(cfg)
 					local open = false
 					local function OptionText(opt)
 						if typeof(opt) == "Instance" then return tostring(opt.Name) end
-						if type(opt) == "table" then return tostring(opt.Text or opt.Name or "") end
+						if type(opt) == "table" then
+							if opt.Text ~= nil or opt.Name ~= nil then return tostring(opt.Text or opt.Name) end
+							if typeof(opt.Tool) == "Instance" then return tostring(opt.Tool.Name) end
+							if type(opt.Tool) == "string" then return opt.Tool end
+							return ""
+						end
 						return tostring(opt)
+					end
+					local function OptionIcon(opt)
+						if typeof(opt) == "Instance" then return opt end
+						if type(opt) == "table" then
+							if opt.Icon ~= nil then return opt.Icon end
+							if opt.Tool ~= nil then return { Tool = opt.Tool, Container = opt.Container } end
+							if opt.Player ~= nil or opt.Avatar ~= nil or opt.UserId ~= nil then
+								return { Avatar = opt.Player or opt.Avatar, UserId = opt.UserId }
+							end
+						end
+						return nil
+					end
+					local function SortAZ(list)
+						local copy = {}
+						for i, o in ipairs(list) do copy[i] = o end
+						table.sort(copy, function(a, b) return OptionText(a):lower() < OptionText(b):lower() end)
+						return copy
 					end
 					local function BuildPlayerOptions()
 						local list = {}
+						local filter = typeof(bCfg.PlayerFilter) == "function" and bCfg.PlayerFilter or nil
 						for _, p in ipairs(Players:GetPlayers()) do
-							if (bCfg.IncludeSelf == true or p ~= LP) and p.Parent == Players then list[#list + 1] = p end
+							if (bCfg.IncludeSelf == true or p ~= LP) and p.Parent == Players then
+								local pass = true
+								if filter then
+									local ok, res = pcall(filter, p)
+									pass = ok and (res == true)
+								end
+								if pass then list[#list + 1] = p end
+							end
 						end
 						table.sort(list, function(a, b) return a.Name:lower() < b.Name:lower() end)
-						if #list == 0 then list = { { Text = emptyText } } end
+						if #list == 0 then list = { { Text = emptyText, Icon = "" } } end
 						return list
 					end
-					local opts = playerList and BuildPlayerOptions() or rawOptions
-					local selectedSingle = tostring(bCfg.Default or OptionText(opts[1] or ""))
+					local function CurrentOptions()
+						if playerList then return BuildPlayerOptions() end
+						if bCfg.Sort == true then return SortAZ(rawOptions) end
+						return rawOptions
+					end
+					local opts = CurrentOptions()
+					local selectedSingle = ""
 					local selectedMulti = {}
-					if isMulti and type(bCfg.Default) == "table" then
-						for _, v in ipairs(bCfg.Default) do selectedMulti[tostring(v)] = true end
+					if isMulti then
+						if type(bCfg.Default) == "table" then
+							for _, v in ipairs(bCfg.Default) do selectedMulti[tostring(v)] = true end
+						elseif bCfg.Default then
+							selectedMulti[tostring(bCfg.Default)] = true
+						end
+					else
+						selectedSingle = tostring(bCfg.Default or OptionText(opts[1] or ""))
 					end
 					local row = newRow(46)
 					rowLabel(row, bCfg.Icon or "layout-grid", bCfg.Title, 170)
 					local valLbl = Instance.new("TextLabel")
-					valLbl.AnchorPoint = Vector2.new(1, 0.5) valLbl.Size = U2(0, 110, 1, 0) valLbl.Position = U2(1, -34, 0.5, 0)
-					valLbl.BackgroundTransparency = 1 valLbl.Font = Enum.Font.GothamMedium valLbl.TextSize = TS(12)
-					valLbl.TextXAlignment = Enum.TextXAlignment.Right valLbl.TextColor3 = C.Muted valLbl.Parent = row
+					valLbl.AnchorPoint = Vector2.new(1, 0.5)
+					valLbl.Size = U2(0, 110, 1, 0)
+					valLbl.Position = U2(1, -34, 0.5, 0)
+					valLbl.BackgroundTransparency = 1
+					valLbl.Font = Enum.Font.GothamMedium
+					valLbl.TextSize = TS(12)
+					valLbl.TextXAlignment = Enum.TextXAlignment.Right
+					valLbl.TextYAlignment = Enum.TextYAlignment.Center
+					valLbl.TextWrapped = true
+					valLbl.TextColor3 = C.Muted
+					valLbl.Parent = row
 					local chev = Instance.new("ImageLabel")
-					chev.Size = U2(0, 14, 0, 14) chev.AnchorPoint = Vector2.new(1, 0.5) chev.Position = U2(1, -14, 0.5, 0)
-					chev.BackgroundTransparency = 1 chev.Image = CHEVRON_ICON chev.ImageColor3 = C.Dim chev.Parent = row
+					chev.Size = U2(0, 14, 0, 14)
+					chev.AnchorPoint = Vector2.new(1, 0.5)
+					chev.Position = U2(1, -14, 0.5, 0)
+					chev.BackgroundTransparency = 1
+					chev.ScaleType = Enum.ScaleType.Fit
+					chev.Image = CHEVRON_ICON
+					chev.ImageColor3 = C.Dim
+					chev.Parent = row
 					local menu = Instance.new("Frame")
-					menu.Size = UDim2.new(1, 0, 0, 0) menu.AutomaticSize = Enum.AutomaticSize.Y menu.BackgroundColor3 = C.Window
-					menu.Visible = false menu.LayoutOrder = nextOrder() menu.Parent = menuParent menu:SetAttribute("KazeOpen", false)
+					menu.Size = UDim2.new(1, 0, 0, 0)
+					menu.AutomaticSize = Enum.AutomaticSize.Y
+					menu.BackgroundColor3 = C.Window
+					menu.BorderSizePixel = 0
+					menu.Visible = false
+					menu.LayoutOrder = nextOrder()
+					menu.Parent = menuParent
+					menu:SetAttribute("KazeOpen", false)
 					Instance.new("UICorner", menu).CornerRadius = UD(0, 9)
-					local mPad = Instance.new("UIPadding", menu) mPad.PaddingTop = UD(0, 6) mPad.PaddingBottom = UD(0, 6) mPad.PaddingLeft = UD(0, 10) mPad.PaddingRight = UD(0, 10)
-					local mLay = Instance.new("UIListLayout", menu) mLay.Padding = UD(0, 6)
+					local mPad = Instance.new("UIPadding", menu)
+					mPad.PaddingTop = UD(0, 6)
+					mPad.PaddingBottom = UD(0, 6)
+					mPad.PaddingLeft = UD(0, 10)
+					mPad.PaddingRight = UD(0, 10)
+					local mLay = Instance.new("UIListLayout", menu)
+					mLay.SortOrder = Enum.SortOrder.LayoutOrder
+					mLay.Padding = UD(0, 6)
 					local searchWrap, searchInput
 					if searchBar then
-						searchWrap = Instance.new("Frame") searchWrap.Size = U2(1, 0, 0, 28) searchWrap.BackgroundColor3 = C.Card
-						searchWrap.LayoutOrder = 1 searchWrap.Visible = false searchWrap.Parent = menu
+						searchWrap = Instance.new("Frame")
+						searchWrap.Size = U2(1, 0, 0, 28)
+						searchWrap.BackgroundColor3 = C.Card
+						searchWrap.BorderSizePixel = 0
+						searchWrap.LayoutOrder = 1
+						searchWrap.Visible = false
+						searchWrap.Parent = menu
 						Instance.new("UICorner", searchWrap).CornerRadius = UD(0, 7)
-						searchInput = Instance.new("TextBox") searchInput.Size = U2(1, -32, 1, 0) searchInput.Position = U2(0, 26, 0, 0)
-						searchInput.BackgroundTransparency = 1 searchInput.Font = Enum.Font.GothamMedium searchInput.TextSize = TS(12)
-						searchInput.TextColor3 = C.Text searchInput.PlaceholderColor3 = C.Dim searchInput.PlaceholderText = "Search..."
-						searchInput.Text = "" searchInput.ClearTextOnFocus = false searchInput.TextXAlignment = Enum.TextXAlignment.Left searchInput.Parent = searchWrap
+						local swSt = Instance.new("UIStroke", searchWrap)
+						swSt.Thickness = TH(1)
+						swSt.Color = C.Line
+						local swIcon = Instance.new("ImageLabel")
+						swIcon.AnchorPoint = Vector2.new(0, 0.5)
+						swIcon.Position = U2(0, 8, 0.5, 0)
+						swIcon.Size = U2(0, 13, 0, 13)
+						swIcon.BackgroundTransparency = 1
+						swIcon.Image = ResolveIcon("search")
+						swIcon.ImageColor3 = C.Dim
+						swIcon.ScaleType = Enum.ScaleType.Fit
+						swIcon.Parent = searchWrap
+						searchInput = Instance.new("TextBox")
+						searchInput.Size = U2(1, -32, 1, 0)
+						searchInput.Position = U2(0, 26, 0, 0)
+						searchInput.BackgroundTransparency = 1
+						searchInput.Font = Enum.Font.GothamMedium
+						searchInput.TextSize = TS(12)
+						searchInput.TextColor3 = C.Text
+						searchInput.PlaceholderColor3 = C.Dim
+						searchInput.PlaceholderText = "Search..."
+						searchInput.Text = ""
+						searchInput.ClearTextOnFocus = false
+						searchInput.TextXAlignment = Enum.TextXAlignment.Left
+						searchInput.Parent = searchWrap
 					end
 					local GRID_COLS = math.clamp(tonumber(bCfg.Columns) or 2, 1, 4)
 					local GRID_GAP = N(4)
+					local MAX_VISIBLE_HEIGHT = N(240)
 					local gridScroll = Instance.new("ScrollingFrame")
-					gridScroll.Size = UDim2.new(1, 0, 0, N(96)) gridScroll.BackgroundTransparency = 1 gridScroll.ScrollBarThickness = TH(3)
-					gridScroll.LayoutOrder = 2 gridScroll.Parent = menu
-					local gridFrame = Instance.new("Frame") gridFrame.Size = UDim2.new(1, -4, 0, 0) gridFrame.BackgroundTransparency = 1 gridFrame.Parent = gridScroll
+					gridScroll.Size = UDim2.new(1, 0, 0, 0)
+					gridScroll.BackgroundTransparency = 1
+					gridScroll.BorderSizePixel = 0
+					gridScroll.ScrollBarThickness = TH(3)
+					gridScroll.ScrollBarImageColor3 = C.Line
+					gridScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+					gridScroll.AutomaticCanvasSize = Enum.AutomaticSize.None
+					gridScroll.LayoutOrder = 2
+					gridScroll.Parent = menu
+					local gridFrame = Instance.new("Frame")
+					gridFrame.Size = UDim2.new(1, -4, 0, 0)
+					gridFrame.BackgroundTransparency = 1
+					gridFrame.Parent = gridScroll
 					local gridLayout = Instance.new("UIGridLayout", gridFrame)
 					gridLayout.CellPadding = UDim2.fromOffset(GRID_GAP, GRID_GAP)
+					gridLayout.FillDirection = Enum.FillDirection.Horizontal
+					gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
+					gridLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
 					gridLayout.FillDirectionMaxCells = GRID_COLS
-					gridLayout.CellSize = UDim2.new(1 / GRID_COLS, -GRID_GAP, 0, N(32))
 					local boxes = {}
-					local function Collect()
-						local out = {}
-						for _, o in ipairs(opts) do local t = OptionText(o) if selectedMulti[t] then out[#out + 1] = t end end
-						return out
-					end
-					local function UpdateHeader()
-						if isMulti then
-							local c = Collect()
-							valLbl.Text = #c == 0 and "None" or (#c == 1 and c[1] or (#c .. " Selected"))
-						else
-							valLbl.Text = selectedSingle
+					local cellHeight = N(32)
+					local visibleCount = 0
+					local appliedHeight = 0
+					local function ApplyGrid()
+						if cellHeight ~= appliedHeight then
+							appliedHeight = cellHeight
+							gridLayout.CellSize = UDim2.new(1 / GRID_COLS, -(math.ceil(GRID_GAP * (GRID_COLS - 1) / GRID_COLS) + 1), 0, cellHeight)
 						end
+						local rowsN = math.max(1, math.ceil(visibleCount / GRID_COLS))
+						local fullH = rowsN * cellHeight + (rowsN - 1) * GRID_GAP
+						local target = UDim2.new(1, 0, 0, math.min(fullH, MAX_VISIBLE_HEIGHT))
+						if gridScroll.Size ~= target then gridScroll.Size = target end
+						gridScroll.CanvasSize = UDim2.new(0, 0, 0, fullH)
+						gridFrame.Size = UDim2.new(1, -4, 0, fullH)
 					end
 					local function ApplyFilter()
 						local q = string.lower(searchInput and searchInput.Text or "")
@@ -1948,55 +2334,315 @@ function KazeLarge:CreateWindow(cfg)
 						for _, b in ipairs(boxes) do
 							local show = q == "" or string.find(b.Lower, q, 1, true) ~= nil
 							b.Btn.Visible = show
-							if show then n += 1 b.Btn.LayoutOrder = n end
+							if show then
+								n = n + 1
+								b.Btn.LayoutOrder = n
+							end
 						end
-						local rowsN = math.max(1, math.ceil(n / GRID_COLS))
-						local fullH = rowsN * N(32) + (rowsN - 1) * GRID_GAP
-						gridScroll.Size = UDim2.new(1, 0, 0, math.min(fullH, N(220)))
-						gridScroll.CanvasSize = UDim2.new(0, 0, 0, fullH)
-						gridFrame.Size = UDim2.new(1, -4, 0, fullH)
+						visibleCount = n
+						ApplyGrid()
+					end
+					local function CountSelected()
+						local c = 0
+						for _, v in pairs(selectedMulti) do if v then c = c + 1 end end
+						return c
+					end
+					local function Collect()
+						local out = {}
+						for _, o in ipairs(opts) do
+							local t = OptionText(o)
+							if selectedMulti[t] then out[#out + 1] = t end
+						end
+						return out
+					end
+					local function UpdateHeader()
+						if isMulti then
+							local c = CountSelected()
+							valLbl.Text = c == 0 and "None" or (c == 1 and (Collect()[1] or "") or (c .. " Selected"))
+						else
+							valLbl.Text = selectedSingle
+						end
+					end
+					local function FindToolForIcon(iconSpec)
+						if type(iconSpec) ~= "table" and typeof(iconSpec) ~= "Instance" then return nil end
+						local t = iconSpec
+						if type(iconSpec) == "table" then t = iconSpec.Tool end
+						if typeof(t) == "Instance" then
+							if t:IsA("Tool") then return t end
+							return t:FindFirstChildWhichIsA("Tool", true)
+						end
+						if type(t) ~= "string" or t == "" then return nil end
+						local roots = {}
+						if LP then
+							roots[#roots + 1] = LP:FindFirstChildOfClass("Backpack")
+							roots[#roots + 1] = LP.Character
+							roots[#roots + 1] = LP:FindFirstChild("StarterGear")
+						end
+						if type(iconSpec) == "table" and typeof(iconSpec.Container) == "Instance" then roots[#roots + 1] = iconSpec.Container end
+						roots[#roots + 1] = game:GetService("ReplicatedStorage")
+						for _, root in ipairs(roots) do
+							if root then
+								local found = root:FindFirstChild(t, true)
+								if found and found:IsA("Tool") then return found end
+							end
+						end
+						return nil
+					end
+					local function BuildToolViewport(iconImg, tool)
+						local source = tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart", true)
+						if not source then return false end
+						local model = Instance.new("Model")
+						local ok = pcall(function()
+							local clone = tool:FindFirstChild("Handle") and tool or source
+							local cloned = clone:Clone()
+							for _, d in ipairs(cloned:GetDescendants()) do
+								if d:IsA("BaseScript") or d:IsA("Sound") or d:IsA("ForceField") then d:Destroy() end
+							end
+							if cloned:IsA("Tool") then
+								for _, c in ipairs(cloned:GetChildren()) do c.Parent = model end
+								cloned:Destroy()
+							else
+								cloned.Parent = model
+							end
+							for _, d in ipairs(model:GetDescendants()) do
+								if d:IsA("BasePart") then d.Anchored = true end
+							end
+						end)
+						if not ok then model:Destroy() return false end
+						local okBox, cf, size = pcall(function() return model:GetBoundingBox() end)
+						if not okBox then model:Destroy() return false end
+						local vp = Instance.new("ViewportFrame")
+						vp.BackgroundTransparency = 1
+						vp.Size = UDim2.fromScale(1, 1)
+						vp.Ambient = Color3.fromRGB(190, 190, 190)
+						vp.LightColor = Color3.fromRGB(255, 255, 255)
+						model.Parent = vp
+						local cam = Instance.new("Camera")
+						local dist = math.max(size.X, size.Y, size.Z) * 1.7 + 0.5
+						cam.CFrame = CFrame.lookAt(cf.Position + cf.RightVector * dist + cf.UpVector * (size.Y * 0.15), cf.Position)
+						vp.CurrentCamera = cam
+						cam.Parent = vp
+						vp.Parent = iconImg
+						iconImg.Image = ""
+						return true
+					end
+					local function ResolveIconImage(iconImg, iconSpec)
+						local tool = FindToolForIcon(iconSpec)
+						if tool or (type(iconSpec) == "table" and iconSpec.Tool ~= nil) or (typeof(iconSpec) == "Instance" and iconSpec:IsA("Tool")) then
+							iconImg:SetAttribute("KazeFullColor", true)
+							iconImg.ImageColor3 = Color3.new(1, 1, 1)
+							if tool then
+								local tex = tool.TextureId
+								if tex and tex ~= "" then
+									iconImg.Image = tex
+								elseif not BuildToolViewport(iconImg, tool) then
+									iconImg.Image = ResolveIcon((type(iconSpec) == "table" and iconSpec.Fallback) or "")
+									iconImg:SetAttribute("KazeFullColor", nil)
+								end
+							else
+								iconImg.Image = ResolveIcon((type(iconSpec) == "table" and iconSpec.Fallback) or "")
+								iconImg:SetAttribute("KazeFullColor", nil)
+							end
+							return
+						end
+						if typeof(iconSpec) == "Instance" and iconSpec:IsA("Player") then
+							iconImg:SetAttribute("KazeFullColor", true)
+							iconImg.Image = AvatarThumb(iconSpec.UserId)
+							iconImg.ImageColor3 = Color3.new(1, 1, 1)
+							iconImg.ScaleType = Enum.ScaleType.Crop
+							return
+						end
+						if type(iconSpec) == "table" and (iconSpec.Avatar ~= nil or iconSpec.Player ~= nil or iconSpec.UserId ~= nil) then
+							local avatarSpec = iconSpec.Avatar or iconSpec.Player or iconSpec.UserId
+							local userId
+							if typeof(avatarSpec) == "Instance" and avatarSpec:IsA("Player") then
+								userId = avatarSpec.UserId
+							elseif type(avatarSpec) == "number" then
+								userId = avatarSpec
+							elseif type(avatarSpec) == "string" then
+								local p = Players:FindFirstChild(avatarSpec)
+								if p then userId = p.UserId end
+							end
+							if userId then
+								iconImg:SetAttribute("KazeFullColor", true)
+								iconImg.Image = AvatarThumb(userId)
+								iconImg.ImageColor3 = Color3.new(1, 1, 1)
+								iconImg.ScaleType = Enum.ScaleType.Crop
+							end
+							return
+						end
+						iconImg.Image = ResolveIcon(iconSpec)
+						iconImg.ScaleType = Enum.ScaleType.Fit
 					end
 					local function Rebuild()
 						for _, b in ipairs(boxes) do b.Btn:Destroy() end
 						boxes = {}
+						local anyIcons = false
+						for _, o in ipairs(opts) do
+							if OptionIcon(o) then anyIcons = true break end
+						end
+						cellHeight = anyIcons and N(68) or N(32)
+						appliedHeight = 0
 						for i, opt in ipairs(opts) do
-							local s = OptionText(opt)
+							local optStr = OptionText(opt)
+							local optIcon = OptionIcon(opt)
 							local box = Instance.new("TextButton")
-							box.LayoutOrder = i box.BackgroundColor3 = C.Card box.Text = s box.Font = Enum.Font.GothamMedium
-							box.TextSize = TS(11) box.TextColor3 = C.Muted box.AutoButtonColor = false box.Parent = gridFrame
-							Instance.new("UICorner", box).CornerRadius = UD(0, 8)
-							local rec = { Btn = box, Lower = string.lower(s) }
+							box.LayoutOrder = i
+							box.BorderSizePixel = 0
+							box.Text = ""
+							box.AutoButtonColor = false
+							box.BackgroundColor3 = C.Card
+							box.ClipsDescendants = true
+							box.Parent = gridFrame
+							Instance.new("UICorner", box).CornerRadius = UD(0, 10)
+							local boxStroke = Instance.new("UIStroke", box)
+							boxStroke.Thickness = TH(1)
+							boxStroke.Color = C.Line
+							local iconImg, label
+							if anyIcons then
+								local stack = Instance.new("Frame")
+								stack.AnchorPoint = Vector2.new(0.5, 0.5)
+								stack.Position = UDim2.fromScale(0.5, 0.5)
+								stack.Size = UDim2.new(1, -10, 0, 0)
+								stack.AutomaticSize = Enum.AutomaticSize.Y
+								stack.BackgroundTransparency = 1
+								stack.Parent = box
+								local stackLayout = Instance.new("UIListLayout", stack)
+								stackLayout.SortOrder = Enum.SortOrder.LayoutOrder
+								stackLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+								stackLayout.Padding = UD(0, 3)
+								if optIcon then
+									iconImg = Instance.new("ImageLabel")
+									iconImg.Size = U2(0, 26, 0, 26)
+									iconImg.BackgroundTransparency = 1
+									iconImg.ScaleType = Enum.ScaleType.Fit
+									iconImg.LayoutOrder = 1
+									iconImg.Parent = stack
+									Instance.new("UICorner", iconImg).CornerRadius = UD(0, 7)
+									ResolveIconImage(iconImg, optIcon)
+								end
+								label = Instance.new("TextLabel")
+								label.Size = UDim2.new(1, 0, 0, 0)
+								label.AutomaticSize = Enum.AutomaticSize.Y
+								label.BackgroundTransparency = 1
+								label.Font = Enum.Font.GothamMedium
+								label.TextSize = TS(10)
+								label.TextWrapped = true
+								label.TextXAlignment = Enum.TextXAlignment.Center
+								label.TextYAlignment = Enum.TextYAlignment.Top
+								label.TextColor3 = C.Muted
+								label.Text = optStr
+								label.LayoutOrder = 2
+								label.ZIndex = 2
+								label.Parent = stack
+							else
+								label = Instance.new("TextLabel")
+								label.Size = UDim2.new(1, -8, 1, -4)
+								label.Position = UDim2.new(0, 4, 0, 2)
+								label.BackgroundTransparency = 1
+								label.Font = Enum.Font.GothamMedium
+								label.TextSize = TS(11)
+								label.TextWrapped = true
+								label.TextXAlignment = Enum.TextXAlignment.Center
+								label.TextYAlignment = Enum.TextYAlignment.Center
+								label.TextColor3 = C.Muted
+								label.Text = optStr
+								label.ZIndex = 2
+								label.Parent = box
+							end
+							local rec = { Btn = box, Text = optStr, Lower = string.lower(optStr), Stroke = boxStroke, Label = label, Icon = iconImg }
+							local function Paint()
+								local active = isMulti and (selectedMulti[optStr] == true) or (selectedSingle == optStr)
+								box.BackgroundColor3 = active and C.CardHi or C.Card
+								boxStroke.Color = active and KazeLarge.Accent or C.Line
+								label.TextColor3 = active and C.Text or C.Muted
+								if iconImg and not iconImg:GetAttribute("KazeFullColor") then
+									iconImg.ImageColor3 = active and C.Text or C.Muted
+								end
+							end
+							rec.Paint = Paint
+							Paint()
+							box.MouseEnter:Connect(function()
+								if isLocked then return end
+								TweenService:Create(box, T_FAST, { BackgroundColor3 = C.Line }):Play()
+							end)
+							box.MouseLeave:Connect(function() Paint() end)
 							box.MouseButton1Click:Connect(function()
 								if isLocked then return end
-								if isMulti then selectedMulti[s] = not selectedMulti[s] else selectedSingle = s end
+								if isMulti then
+									selectedMulti[optStr] = not selectedMulti[optStr]
+								else
+									selectedSingle = optStr
+								end
 								UpdateHeader()
+								for _, b2 in ipairs(boxes) do b2.Paint() end
 								if typeof(cb) == "function" then task.spawn(cb, isMulti and Collect() or selectedSingle) end
 							end)
 							boxes[#boxes + 1] = rec
 						end
 						ApplyFilter()
 					end
-					if searchInput then searchInput:GetPropertyChangedSignal("Text"):Connect(function() if open then ApplyFilter() end end) end
+					table.insert(accentCallbacks, function(c)
+						if typeof(c) ~= "Color3" then return end
+						for _, b in ipairs(boxes) do b.Paint() end
+					end)
+					if searchInput then
+						searchInput:GetPropertyChangedSignal("Text"):Connect(function()
+							if open then ApplyFilter() end
+						end)
+					end
+					gridScroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+						if open then ApplyGrid() end
+					end)
 					Rebuild()
 					UpdateHeader()
-					local click = Instance.new("TextButton") click.Size = UDim2.fromScale(1, 1) click.BackgroundTransparency = 1 click.Text = "" click.Parent = row
+					local click = Instance.new("TextButton")
+					click.Size = UDim2.fromScale(1, 1)
+					click.BackgroundTransparency = 1
+					click.Text = ""
+					click.Parent = row
 					HoverRow(row, click)
 					click.MouseButton1Click:Connect(function()
 						if isLocked then return end
-						open = not open menu.Visible = open menu:SetAttribute("KazeOpen", open)
+						open = not open
+						menu.Visible = open
+						menu:SetAttribute("KazeOpen", open)
 						if searchWrap then searchWrap.Visible = open end
 						if open then ApplyFilter() end
-						chev.Rotation = open and 180 or 0
+						TweenService:Create(chev, T_SPRING, { Rotation = open and 180 or 0 }):Play()
 					end)
 					register(row, bCfg.Title, { menu })
 					local liveConns = {}
 					if playerList then
 						local function SyncPlayers()
-							opts = BuildPlayerOptions()
+							opts = CurrentOptions()
+							if isMulti then
+								local present = {}
+								for _, o in ipairs(opts) do present[OptionText(o)] = true end
+								for k in pairs(selectedMulti) do
+									if not present[k] and k ~= emptyText then selectedMulti[k] = nil end
+								end
+							else
+								local present = false
+								for _, o in ipairs(opts) do
+									if OptionText(o) == selectedSingle then present = true break end
+								end
+								if not present then selectedSingle = OptionText(opts[1] or "") end
+							end
+							UpdateHeader()
 							Rebuild()
 						end
 						liveConns[#liveConns + 1] = Players.PlayerAdded:Connect(function() task.defer(SyncPlayers) end)
 						liveConns[#liveConns + 1] = Players.PlayerRemoving:Connect(function() task.defer(SyncPlayers) end)
+						if type(bCfg.Watch) == "table" then
+							local function watchPlr(p)
+								for _, attr in ipairs(bCfg.Watch) do
+									liveConns[#liveConns + 1] = p:GetAttributeChangedSignal(attr):Connect(function() task.defer(SyncPlayers) end)
+								end
+							end
+							for _, p in ipairs(Players:GetPlayers()) do watchPlr(p) end
+							liveConns[#liveConns + 1] = Players.PlayerAdded:Connect(watchPlr)
+						end
 					end
 					local a = {
 						Frame = row,
@@ -2004,19 +2650,29 @@ function KazeLarge:CreateWindow(cfg)
 						SetValue = function(_, v)
 							if isMulti then
 								selectedMulti = {}
-								if type(v) == "table" then for _, x in ipairs(v) do selectedMulti[tostring(x)] = true end end
+								if type(v) == "table" then
+									for _, x in ipairs(v) do selectedMulti[tostring(x)] = true end
+								end
 							else
 								selectedSingle = tostring(v or "")
 							end
 							UpdateHeader()
+							for _, b in ipairs(boxes) do b.Paint() end
+							if typeof(cb) == "function" then task.spawn(cb, isMulti and Collect() or selectedSingle) end
 						end,
 						Refresh = function(_, newOpts)
-							opts = playerList and BuildPlayerOptions() or (type(newOpts) == "table" and newOpts or {})
+							if playerList then
+								opts = CurrentOptions()
+							else
+								rawOptions = type(newOpts) == "table" and newOpts or {}
+								opts = rawOptions
+							end
 							Rebuild()
 							UpdateHeader()
 						end,
 						SetLocked = function(_, s) isLocked = s ~= false end,
 					}
+					a.OnChanged = function(_, fn) cb = ChainCallback(cb, fn) end
 					RegFlag(bCfg.Flag, a.GetValue, function(v) a:SetValue(v) end)
 					return FinishElement(a, bCfg.Flag, row, function()
 						for _, cn in ipairs(liveConns) do pcall(function() cn:Disconnect() end) end
@@ -2028,46 +2684,126 @@ function KazeLarge:CreateWindow(cfg)
 					local opts = type(mCfg.Options) == "table" and mCfg.Options or {}
 					local cb = mCfg.Callback
 					local states = {}
-					local row = Instance.new("Frame") row.Size = UDim2.new(1, 0, 0, 0) row.AutomaticSize = Enum.AutomaticSize.Y row.BackgroundTransparency = 1 row.LayoutOrder = nextOrder() row.Parent = contentFrame
-					local rp = Instance.new("UIPadding", row) rp.PaddingTop = UD(0, 10) rp.PaddingBottom = UD(0, 12) rp.PaddingLeft = UD(0, 16) rp.PaddingRight = UD(0, 16)
-					local rl2 = Instance.new("UIListLayout", row) rl2.Padding = UD(0, 8)
-					local tl = Instance.new("TextLabel") tl.Size = UDim2.new(1, 0, 0, 18) tl.BackgroundTransparency = 1 tl.Font = Enum.Font.GothamMedium tl.TextSize = TS(13) tl.TextXAlignment = Enum.TextXAlignment.Left tl.TextColor3 = C.Text tl.Text = tostring(mCfg.Title or "Select") tl.Parent = row
-					local chipRow = Instance.new("Frame") chipRow.Size = UDim2.new(1, 0, 0, 0) chipRow.AutomaticSize = Enum.AutomaticSize.Y chipRow.BackgroundTransparency = 1 chipRow.Parent = row
-					local cl = Instance.new("UIListLayout", chipRow) cl.FillDirection = Enum.FillDirection.Horizontal cl.Padding = UD(0, 6) pcall(function() cl.Wraps = true end)
+					local row = Instance.new("Frame")
+					row.Size = UDim2.new(1, 0, 0, 0)
+					row.AutomaticSize = Enum.AutomaticSize.Y
+					row.BackgroundTransparency = 1
+					row.ClipsDescendants = true
+					row.LayoutOrder = nextOrder()
+					row.Parent = contentFrame
+					local rp = Instance.new("UIPadding", row)
+					rp.PaddingTop = UD(0, 10)
+					rp.PaddingBottom = UD(0, 12)
+					rp.PaddingLeft = UD(0, 16)
+					rp.PaddingRight = UD(0, 16)
+					local rl2 = Instance.new("UIListLayout", row)
+					rl2.SortOrder = Enum.SortOrder.LayoutOrder
+					rl2.Padding = UD(0, 8)
+					local tl = Instance.new("TextLabel")
+					tl.Size = UDim2.new(1, 0, 0, 18)
+					tl.BackgroundTransparency = 1
+					tl.Font = Enum.Font.GothamMedium
+					tl.TextSize = TS(13)
+					tl.TextXAlignment = Enum.TextXAlignment.Left
+					tl.TextYAlignment = Enum.TextYAlignment.Center
+					tl.TextWrapped = true
+					tl.TextColor3 = C.Text
+					tl.Text = tostring(mCfg.Title or "Select")
+					tl.LayoutOrder = 1
+					tl.Parent = row
+					local chipRow = Instance.new("Frame")
+					chipRow.Size = UDim2.new(1, 0, 0, 0)
+					chipRow.AutomaticSize = Enum.AutomaticSize.Y
+					chipRow.BackgroundTransparency = 1
+					chipRow.LayoutOrder = 2
+					chipRow.Parent = row
+					local cl = Instance.new("UIListLayout", chipRow)
+					cl.FillDirection = Enum.FillDirection.Horizontal
+					cl.SortOrder = Enum.SortOrder.LayoutOrder
+					cl.Padding = UD(0, 6)
+					pcall(function() cl.Wraps = true end)
 					local chips = {}
 					local function collect()
 						local out = {}
-						for _, o in ipairs(opts) do local s = tostring(o) if states[s] then out[#out + 1] = s end end
+						for _, o in ipairs(opts) do
+							local name = tostring(o)
+							if states[name] then out[#out + 1] = name end
+						end
 						return out
 					end
 					local function paint(chip, on)
 						chip.BackgroundColor3 = on and KazeLarge.Accent or C.CardHi
-						chip.TextColor3 = on and Color3.new(1, 1, 1) or C.Muted
+						local t = chip:FindFirstChildOfClass("TextLabel")
+						if t then t.TextColor3 = on and Color3.new(1, 1, 1) or C.Muted end
+						local st = chip:FindFirstChildOfClass("UIStroke")
+						if st then st.Color = on and KazeLarge.Accent or C.Line end
 					end
 					for i, o in ipairs(opts) do
-						local s = tostring(o)
-						states[s] = false
-						local chip = Instance.new("TextButton") chip.Size = U2(0, 0, 0, 26) chip.AutomaticSize = Enum.AutomaticSize.X chip.Font = Enum.Font.GothamBold chip.TextSize = TS(11) chip.Text = s chip.AutoButtonColor = false chip.LayoutOrder = i chip.Parent = chipRow
+						local name = tostring(o)
+						states[name] = false
+						local chip = Instance.new("TextButton")
+						chip.Size = U2(0, 0, 0, 26)
+						chip.AutomaticSize = Enum.AutomaticSize.X
+						chip.BackgroundColor3 = C.CardHi
+						chip.BorderSizePixel = 0
+						chip.Text = ""
+						chip.AutoButtonColor = false
+						chip.LayoutOrder = i
+						chip.Parent = chipRow
 						Instance.new("UICorner", chip).CornerRadius = UD(0, 8)
-						local cp = Instance.new("UIPadding", chip) cp.PaddingLeft = UD(0, 10) cp.PaddingRight = UD(0, 10)
-						if type(mCfg.Default) == "table" then for _, d in ipairs(mCfg.Default) do if tostring(d) == s then states[s] = true end end end
-						paint(chip, states[s])
-						chips[s] = chip
+						local cst = Instance.new("UIStroke", chip)
+						cst.Thickness = TH(1)
+						cst.Color = C.Line
+						local cp = Instance.new("UIPadding", chip)
+						cp.PaddingLeft = UD(0, 10)
+						cp.PaddingRight = UD(0, 10)
+						local ct = Instance.new("TextLabel")
+						ct.Size = UDim2.new(0, 0, 1, 0)
+						ct.AutomaticSize = Enum.AutomaticSize.X
+						ct.BackgroundTransparency = 1
+						ct.Font = Enum.Font.GothamBold
+						ct.TextSize = TS(11)
+						ct.TextColor3 = C.Muted
+						ct.Text = name
+						ct.Parent = chip
+						chips[name] = chip
+						if type(mCfg.Default) == "table" then
+							for _, d in ipairs(mCfg.Default) do
+								if tostring(d) == name then states[name] = true end
+							end
+						end
+						paint(chip, states[name])
 						chip.MouseButton1Click:Connect(function()
-							states[s] = not states[s]
-							paint(chip, states[s])
+							states[name] = not states[name]
+							paint(chip, states[name])
 							if typeof(cb) == "function" then task.spawn(cb, collect(), states) end
 						end)
 					end
-					local accFn = addAccentListener(function() for name, chip in pairs(chips) do paint(chip, states[name]) end end)
+					table.insert(accentCallbacks, function(c)
+						if typeof(c) ~= "Color3" then return end
+						for name, chip in pairs(chips) do
+							if states[name] then paint(chip, true) end
+						end
+					end)
 					register(row, mCfg.Title)
-					local a = { Frame = row, GetValue = collect, SetValue = function(_, list)
-						local set = {}
-						if type(list) == "table" then for _, v in ipairs(list) do set[tostring(v)] = true end end
-						for name, chip in pairs(chips) do states[name] = set[name] == true paint(chip, states[name]) end
-					end }
+					local a = {
+						Frame = row,
+						GetValue = function() return collect() end,
+						SetValue = function(_, list)
+							local set = {}
+							if type(list) == "table" then
+								for _, v in ipairs(list) do set[tostring(v)] = true end
+							end
+							for name, chip in pairs(chips) do
+								states[name] = set[name] == true
+								paint(chip, states[name])
+							end
+							if typeof(cb) == "function" then task.spawn(cb, collect(), states) end
+						end,
+					}
+					a.OnChanged = function(_, fn) cb = ChainCallback(cb, fn) end
 					RegFlag(mCfg.Flag, a.GetValue, function(v) a:SetValue(v) end)
-					return FinishElement(a, mCfg.Flag, row, function() removeAccentListener(accFn) end)
+					return FinishElement(a, mCfg.Flag, row)
 				end
 
 				function api:Keybind(kCfg)
@@ -2078,37 +2814,94 @@ function KazeLarge:CreateWindow(cfg)
 					local binding = false
 					local row = newRow(46)
 					rowLabel(row, kCfg.Icon or "keyboard", kCfg.Title, 130)
-					local box = Instance.new("TextButton") box.AnchorPoint = Vector2.new(1, 0.5) box.Position = U2(1, -14, 0.5, 0) box.Size = U2(0, 84, 0, 26) box.BackgroundColor3 = C.Window box.Font = Enum.Font.GothamBold box.TextSize = TS(11) box.TextColor3 = C.Text box.Text = (key == Enum.KeyCode.Unknown) and "None" or key.Name box.Parent = row
+					local box = Instance.new("TextButton")
+					box.AnchorPoint = Vector2.new(1, 0.5)
+					box.Position = U2(1, -14, 0.5, 0)
+					box.Size = U2(0, 84, 0, 26)
+					box.BackgroundColor3 = C.Window
+					box.BorderSizePixel = 0
+					box.Font = Enum.Font.GothamBold
+					box.TextSize = TS(11)
+					box.TextColor3 = C.Text
+					box.Text = (key == Enum.KeyCode.Unknown) and "None" or key.Name
+					box.AutoButtonColor = false
+					box.Parent = row
 					Instance.new("UICorner", box).CornerRadius = UD(0, 6)
-					local captureConn
+					local bSt = Instance.new("UIStroke", box)
+					bSt.Thickness = TH(1)
+					bSt.Color = C.Line
+					local function KeyName(k)
+						if k == nil or k == Enum.KeyCode.Unknown then return "None" end
+						return k.Name
+					end
+					local captureConn = nil
 					box.MouseButton1Click:Connect(function()
 						if binding then return end
-						binding = true box.Text = "..."
-						if captureConn then captureConn:Disconnect() end
+						binding = true
+						box.Text = "..."
+						if captureConn then captureConn:Disconnect() captureConn = nil end
 						captureConn = UIS.InputBegan:Connect(function(input)
-							if input.UserInputType == Enum.UserInputType.Keyboard then
-								if input.KeyCode == Enum.KeyCode.Backspace or input.KeyCode == Enum.KeyCode.Delete then key = Enum.KeyCode.Unknown
-								elseif input.KeyCode ~= Enum.KeyCode.Escape then key = input.KeyCode end
-								box.Text = (key == Enum.KeyCode.Unknown) and "None" or key.Name
-								captureConn:Disconnect() captureConn = nil
+							local isKey = input.UserInputType == Enum.UserInputType.Keyboard
+							local isMouse = input.UserInputType == Enum.UserInputType.MouseButton1
+								or input.UserInputType == Enum.UserInputType.MouseButton2
+								or input.UserInputType == Enum.UserInputType.MouseButton3
+							if isKey or isMouse then
+								if isKey then
+									local kc = input.KeyCode
+									if kc == Enum.KeyCode.Escape then
+									elseif kc == Enum.KeyCode.Backspace or kc == Enum.KeyCode.Delete then
+										key = Enum.KeyCode.Unknown
+									else
+										key = kc
+									end
+								else
+									key = input.UserInputType
+								end
+								box.Text = KeyName(key)
+								if captureConn then captureConn:Disconnect() captureConn = nil end
 								task.delay(0.1, function() binding = false end)
 							end
 						end)
 					end)
 					local bindConn = UIS.InputBegan:Connect(function(input, gp)
-						if not gp and not binding and key ~= Enum.KeyCode.Unknown and input.KeyCode == key then
+						if gp or binding or key == Enum.KeyCode.Unknown then return end
+						local hit = false
+						if typeof(key) == "EnumItem" then
+							if key.Enum == Enum.KeyCode then
+								hit = input.KeyCode == key
+							elseif key.Enum == Enum.UserInputType then
+								hit = input.UserInputType == key
+							end
+						end
+						if hit then
 							if toggleUi then winApi.ToggleVisible() end
 							if typeof(cb) == "function" then task.spawn(cb, key) end
 						end
 					end)
 					register(row, kCfg.Title)
-					local a = { Frame = row, GetValue = function() return key end, SetValue = function(_, k)
-						if type(k) == "string" then local ok, kc = pcall(function() return Enum.KeyCode[k] end) k = ok and kc or Enum.KeyCode.Unknown end
-						key = typeof(k) == "EnumItem" and k or Enum.KeyCode.Unknown
-						box.Text = (key == Enum.KeyCode.Unknown) and "None" or key.Name
-					end }
-					RegFlag(kCfg.Flag, function() return key.Name end, function(v) a:SetValue(v) end)
-					return FinishElement(a, kCfg.Flag, row, function() if captureConn then captureConn:Disconnect() end if bindConn then bindConn:Disconnect() end end)
+					local a = {
+						Frame = row,
+						GetValue = function() return key end,
+						SetValue = function(_, k)
+							if type(k) == "string" then
+								local okK, kc = pcall(function() return Enum.KeyCode[k] end)
+								if okK and kc then
+									k = kc
+								else
+									local okU, ut = pcall(function() return Enum.UserInputType[k] end)
+									k = (okU and ut) or Enum.KeyCode.Unknown
+								end
+							end
+							key = (typeof(k) == "EnumItem") and k or Enum.KeyCode.Unknown
+							box.Text = KeyName(key)
+						end,
+					}
+					a.OnChanged = function(_, fn) cb = ChainCallback(cb, fn) end
+					RegFlag(kCfg.Flag, function() return KeyName(key) end, function(v) a:SetValue(v) end)
+					return FinishElement(a, kCfg.Flag, row, function()
+						if captureConn then captureConn:Disconnect() end
+						if bindConn then bindConn:Disconnect() end
+					end)
 				end
 
 				function api:ColorPicker(cCfg)
@@ -2120,55 +2913,245 @@ function KazeLarge:CreateWindow(cfg)
 					local open = false
 					local row = newRow(46)
 					rowLabel(row, cCfg.Icon or "palette", cCfg.Title, 80)
-					local swatch = Instance.new("Frame") swatch.AnchorPoint = Vector2.new(1, 0.5) swatch.Position = U2(1, -34, 0.5, 0) swatch.Size = U2(0, 22, 0, 22) swatch.BackgroundColor3 = col swatch.Parent = row
+					local swatch = Instance.new("Frame")
+					swatch.AnchorPoint = Vector2.new(1, 0.5)
+					swatch.Position = U2(1, -34, 0.5, 0)
+					swatch.Size = U2(0, 22, 0, 22)
+					swatch.BackgroundColor3 = col
+					swatch.BorderSizePixel = 0
+					swatch.Parent = row
 					Instance.new("UICorner", swatch).CornerRadius = UD(0, 6)
-					local chev = Instance.new("ImageLabel") chev.Size = U2(0, 14, 0, 14) chev.AnchorPoint = Vector2.new(1, 0.5) chev.Position = U2(1, -14, 0.5, 0) chev.BackgroundTransparency = 1 chev.Image = CHEVRON_ICON chev.ImageColor3 = C.Dim chev.Parent = row
-					local panel = Instance.new("Frame") panel.Size = U2(1, -20, 0, 128) panel.BackgroundColor3 = C.Window panel.Visible = false panel.LayoutOrder = nextOrder() panel.Parent = menuParent panel:SetAttribute("KazeOpen", false)
+					local swSt = Instance.new("UIStroke", swatch)
+					swSt.Thickness = TH(1)
+					swSt.Color = C.Line
+					local chev = Instance.new("ImageLabel")
+					chev.Size = U2(0, 14, 0, 14)
+					chev.AnchorPoint = Vector2.new(1, 0.5)
+					chev.Position = U2(1, -14, 0.5, 0)
+					chev.BackgroundTransparency = 1
+					chev.ScaleType = Enum.ScaleType.Fit
+					chev.Image = CHEVRON_ICON
+					chev.ImageColor3 = C.Dim
+					chev.Parent = row
+					local panel = Instance.new("Frame")
+					panel.Size = U2(1, -20, 0, 168)
+					panel.BackgroundColor3 = C.Window
+					panel.BorderSizePixel = 0
+					panel.Visible = false
+					panel.LayoutOrder = nextOrder()
+					panel.Parent = menuParent
+					panel:SetAttribute("KazeOpen", false)
 					Instance.new("UICorner", panel).CornerRadius = UD(0, 10)
-					local sv = Instance.new("TextButton") sv.Size = U2(1, -16, 0, 74) sv.Position = U2(0, 8, 0, 8) sv.BackgroundColor3 = Color3.fromHSV(h, 1, 1) sv.Text = "" sv.AutoButtonColor = false sv.Parent = panel
+					local sv = Instance.new("TextButton")
+					sv.Size = U2(1, -16, 0, 74)
+					sv.Position = U2(0, 8, 0, 8)
+					sv.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
+					sv.BorderSizePixel = 0
+					sv.Text = ""
+					sv.AutoButtonColor = false
+					sv.Parent = panel
 					Instance.new("UICorner", sv).CornerRadius = UD(0, 8)
-					local hue = Instance.new("TextButton") hue.Size = U2(1, -16, 0, 12) hue.Position = U2(0, 8, 0, 88) hue.BackgroundColor3 = Color3.new(1, 1, 1) hue.Text = "" hue.AutoButtonColor = false hue.Parent = panel
+					local wOv = Instance.new("Frame", sv)
+					wOv.Size = UDim2.fromScale(1, 1)
+					wOv.BackgroundColor3 = Color3.new(1, 1, 1)
+					wOv.BorderSizePixel = 0
+					local wGr = Instance.new("UIGradient", wOv)
+					wGr.Transparency = NumberSequence.new(0, 1)
+					Instance.new("UICorner", wOv).CornerRadius = UD(0, 8)
+					local bOv = Instance.new("Frame", sv)
+					bOv.Size = UDim2.fromScale(1, 1)
+					bOv.BackgroundColor3 = Color3.new(0, 0, 0)
+					bOv.BorderSizePixel = 0
+					local bGr = Instance.new("UIGradient", bOv)
+					bGr.Rotation = 90
+					bGr.Transparency = NumberSequence.new(1, 0)
+					Instance.new("UICorner", bOv).CornerRadius = UD(0, 8)
+					local svCursor = Instance.new("Frame")
+					svCursor.Size = U2(0, 12, 0, 12)
+					svCursor.AnchorPoint = Vector2.new(0.5, 0.5)
+					svCursor.BackgroundTransparency = 1
+					svCursor.ZIndex = 5
+					svCursor.Parent = sv
+					Instance.new("UICorner", svCursor).CornerRadius = UDim.new(1, 0)
+					local curSt = Instance.new("UIStroke", svCursor)
+					curSt.Thickness = TH(2)
+					curSt.Color = Color3.new(1, 1, 1)
+					local hue = Instance.new("TextButton")
+					hue.Size = U2(1, -16, 0, 12)
+					hue.Position = U2(0, 8, 0, 88)
+					hue.BackgroundColor3 = Color3.new(1, 1, 1)
+					hue.BorderSizePixel = 0
+					hue.Text = ""
+					hue.AutoButtonColor = false
+					hue.Parent = panel
 					Instance.new("UICorner", hue).CornerRadius = UDim.new(1, 0)
-					Instance.new("UIGradient", hue).Color = ColorSequence.new({
-						ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)), ColorSequenceKeypoint.new(0.2, Color3.fromRGB(255, 255, 0)),
-						ColorSequenceKeypoint.new(0.4, Color3.fromRGB(0, 255, 0)), ColorSequenceKeypoint.new(0.6, Color3.fromRGB(0, 255, 255)),
-						ColorSequenceKeypoint.new(0.8, Color3.fromRGB(0, 0, 255)), ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 255)),
+					local hGr = Instance.new("UIGradient", hue)
+					hGr.Color = ColorSequence.new({
+						ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
+						ColorSequenceKeypoint.new(0.167, Color3.fromRGB(255, 255, 0)),
+						ColorSequenceKeypoint.new(0.333, Color3.fromRGB(0, 255, 0)),
+						ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0, 255, 255)),
+						ColorSequenceKeypoint.new(0.667, Color3.fromRGB(0, 0, 255)),
+						ColorSequenceKeypoint.new(0.833, Color3.fromRGB(255, 0, 255)),
+						ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0)),
 					})
+					local hueKnob = Instance.new("Frame")
+					hueKnob.Size = U2(0, 14, 0, 14)
+					hueKnob.AnchorPoint = Vector2.new(0.5, 0.5)
+					hueKnob.BackgroundColor3 = Color3.new(1, 1, 1)
+					hueKnob.ZIndex = 5
+					hueKnob.Parent = hue
+					Instance.new("UICorner", hueKnob).CornerRadius = UDim.new(1, 0)
+					local hexFrame = Instance.new("Frame")
+					hexFrame.Size = U2(1, -16, 0, 26)
+					hexFrame.Position = U2(0, 8, 0, 106)
+					hexFrame.BackgroundColor3 = C.Card
+					hexFrame.BorderSizePixel = 0
+					hexFrame.Parent = panel
+					Instance.new("UICorner", hexFrame).CornerRadius = UD(0, 7)
+					local hexSt = Instance.new("UIStroke", hexFrame)
+					hexSt.Thickness = TH(1)
+					hexSt.Color = C.Line
+					local hexBox = Instance.new("TextBox")
+					hexBox.Size = U2(1, -34, 1, 0)
+					hexBox.Position = U2(0, 4, 0, 0)
+					hexBox.BackgroundTransparency = 1
+					hexBox.Font = Enum.Font.GothamBold
+					hexBox.TextSize = TS(11)
+					hexBox.TextColor3 = C.Text
+					hexBox.TextXAlignment = Enum.TextXAlignment.Center
+					hexBox.ClearTextOnFocus = false
+					hexBox.Text = "#" .. col:ToHex()
+					hexBox.Parent = hexFrame
+					local prev = Instance.new("Frame")
+					prev.AnchorPoint = Vector2.new(1, 0.5)
+					prev.Position = U2(1, -3, 0.5, 0)
+					prev.Size = U2(0, 20, 0, 20)
+					prev.BackgroundColor3 = col
+					prev.BorderSizePixel = 0
+					prev.Parent = hexFrame
+					Instance.new("UICorner", prev).CornerRadius = UD(0, 5)
+					local presetRow = Instance.new("Frame")
+					presetRow.Size = U2(1, -16, 0, 22)
+					presetRow.Position = U2(0, 8, 0, 138)
+					presetRow.BackgroundTransparency = 1
+					presetRow.Parent = panel
+					local pLay = Instance.new("UIListLayout", presetRow)
+					pLay.FillDirection = Enum.FillDirection.Horizontal
+					pLay.SortOrder = Enum.SortOrder.LayoutOrder
+					pLay.Padding = UD(0, 8)
+					local PRESETS = {
+						Color3.fromRGB(244, 63, 94), Color3.fromRGB(59, 130, 246),
+						Color3.fromRGB(34, 197, 94), Color3.fromRGB(245, 158, 11),
+						Color3.fromRGB(139, 92, 246),
+					}
 					local function syncColor(fire)
 						col = Color3.fromHSV(h, s, v)
 						swatch.BackgroundColor3 = col
+						prev.BackgroundColor3 = col
 						sv.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
+						svCursor.Position = UDim2.new(s, 0, 1 - v, 0)
+						hueKnob.Position = UDim2.new(h, 0, 0.5, 0)
+						if not hexBox:IsFocused() then hexBox.Text = "#" .. col:ToHex() end
 						if linksAccent then setAccent(col) end
 						if fire and typeof(cb) == "function" then task.spawn(cb, col) end
 					end
-					local dragMode, moveConn, endConn
-					local function stopDrag() dragMode = nil SetScrolling(panel, true) if moveConn then moveConn:Disconnect() moveConn = nil end if endConn then endConn:Disconnect() endConn = nil end UnlockCamera() end
+					syncColor(false)
+					for i, pc in ipairs(PRESETS) do
+						local pb = Instance.new("TextButton")
+						pb.Size = U2(0, 22, 0, 22)
+						pb.BackgroundColor3 = pc
+						pb.BorderSizePixel = 0
+						pb.Text = ""
+						pb.AutoButtonColor = false
+						pb.LayoutOrder = i
+						pb.Parent = presetRow
+						Instance.new("UICorner", pb).CornerRadius = UD(0, 6)
+						pb.MouseButton1Click:Connect(function()
+							h, s, v = Color3.toHSV(pc)
+							syncColor(true)
+						end)
+					end
+					local dragMode, moveConn, endConn = nil
+					local function stopDrag()
+						dragMode = nil
+						SetScrolling(panel, true)
+						if moveConn then moveConn:Disconnect() moveConn = nil end
+						if endConn then endConn:Disconnect() endConn = nil end
+						UnlockCamera()
+					end
 					local function applyDrag(pos)
 						if dragMode == "sv" then
-							s = math.clamp((pos.X - sv.AbsolutePosition.X) / math.max(1, sv.AbsoluteSize.X), 0, 1)
-							v = 1 - math.clamp((pos.Y - sv.AbsolutePosition.Y) / math.max(1, sv.AbsoluteSize.Y), 0, 1)
+							local w, ht = math.max(1, sv.AbsoluteSize.X), math.max(1, sv.AbsoluteSize.Y)
+							s = math.clamp((pos.X - sv.AbsolutePosition.X) / w, 0, 1)
+							v = 1 - math.clamp((pos.Y - sv.AbsolutePosition.Y) / ht, 0, 1)
 							syncColor(true)
 						elseif dragMode == "hue" then
-							h = math.clamp((pos.X - hue.AbsolutePosition.X) / math.max(1, hue.AbsoluteSize.X), 0, 1)
+							local w = math.max(1, hue.AbsoluteSize.X)
+							h = math.clamp((pos.X - hue.AbsolutePosition.X) / w, 0, 1)
 							syncColor(true)
 						end
 					end
 					local function startDrag(mode, input)
 						if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-							stopDrag() dragMode = mode applyDrag(input.Position) SetScrolling(panel, false) LockCamera()
-							moveConn = UIS.InputChanged:Connect(function(ch) if dragMode and (ch.UserInputType == Enum.UserInputType.MouseMovement or ch.UserInputType == Enum.UserInputType.Touch) then applyDrag(ch.Position) end end)
-							endConn = input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then stopDrag() end end)
+							stopDrag()
+							dragMode = mode
+							applyDrag(input.Position)
+							SetScrolling(panel, false)
+							LockCamera()
+							moveConn = UIS.InputChanged:Connect(function(ch)
+								if dragMode and (ch.UserInputType == Enum.UserInputType.MouseMovement or ch.UserInputType == Enum.UserInputType.Touch) then
+									applyDrag(ch.Position)
+								end
+							end)
+							endConn = input.Changed:Connect(function()
+								if input.UserInputState == Enum.UserInputState.End then stopDrag() end
+							end)
 						end
 					end
 					sv.InputBegan:Connect(function(i) startDrag("sv", i) end)
 					hue.InputBegan:Connect(function(i) startDrag("hue", i) end)
 					panel.Destroying:Connect(stopDrag)
-					local click2 = Instance.new("TextButton") click2.Size = UDim2.fromScale(1, 1) click2.BackgroundTransparency = 1 click2.Text = "" click2.Parent = row
+					hexBox.FocusLost:Connect(function()
+						local clean = string.gsub(string.gsub(hexBox.Text, "#", ""), "%s", "")
+						if #clean == 6 then
+							local ok, parsed = pcall(Color3.fromHex, clean)
+							if ok and parsed then
+								h, s, v = Color3.toHSV(parsed)
+								syncColor(true)
+								return
+							end
+						end
+						hexBox.Text = "#" .. col:ToHex()
+					end)
+					local click2 = Instance.new("TextButton")
+					click2.Size = UDim2.fromScale(1, 1)
+					click2.BackgroundTransparency = 1
+					click2.Text = ""
+					click2.Parent = row
 					HoverRow(row, click2)
-					click2.MouseButton1Click:Connect(function() open = not open panel.Visible = open panel:SetAttribute("KazeOpen", open) chev.Rotation = open and 180 or 0 end)
+					click2.MouseButton1Click:Connect(function()
+						open = not open
+						panel.Visible = open
+						panel:SetAttribute("KazeOpen", open)
+						TweenService:Create(chev, T_SPRING, { Rotation = open and 180 or 0 }):Play()
+					end)
 					register(row, cCfg.Title, { panel })
-					local a = { Frame = row, GetValue = function() return col end, SetValue = function(_, c) if typeof(c) == "Color3" then h, s, v = Color3.toHSV(c) syncColor(true) end end }
-					RegFlag(cCfg.Flag, function() return col:ToHex() end, function(hex) local ok, c = pcall(Color3.fromHex, tostring(hex)) if ok and c then a:SetValue(c) end end)
+					local a = {
+						Frame = row,
+						GetValue = function() return col end,
+						SetValue = function(_, c)
+							if typeof(c) == "Color3" then
+								h, s, v = Color3.toHSV(c)
+								syncColor(true)
+							end
+						end,
+					}
+					a.OnChanged = function(_, fn) cb = ChainCallback(cb, fn) end
+					RegFlag(cCfg.Flag, function() return col:ToHex() end, function(hex)
+						local ok, c = pcall(Color3.fromHex, tostring(hex))
+						if ok and c then a:SetValue(c) end
+					end)
 					return FinishElement(a, cCfg.Flag, row)
 				end
 
@@ -2177,29 +3160,129 @@ function KazeLarge:CreateWindow(cfg)
 					local opts = type(cCfg.Options) == "table" and cCfg.Options or {}
 					local cb = cCfg.Callback
 					local states, appliers = {}, {}
-					local row = Instance.new("Frame") row.Size = UDim2.new(1, 0, 0, 0) row.AutomaticSize = Enum.AutomaticSize.Y row.BackgroundTransparency = 1 row.LayoutOrder = nextOrder() row.Parent = contentFrame
-					local rp = Instance.new("UIPadding", row) rp.PaddingTop = UD(0, 10) rp.PaddingBottom = UD(0, 10) rp.PaddingLeft = UD(0, 16) rp.PaddingRight = UD(0, 16)
-					local rowList = Instance.new("UIListLayout", row) rowList.Padding = UD(0, 6)
-					local hdr = Instance.new("TextLabel") hdr.Size = UDim2.new(1, 0, 0, 16) hdr.BackgroundTransparency = 1 hdr.Font = Enum.Font.GothamMedium hdr.TextSize = TS(12) hdr.TextXAlignment = Enum.TextXAlignment.Left hdr.TextColor3 = C.Muted hdr.Text = tostring(cCfg.Title or "") hdr.Parent = row
-					local wrap = Instance.new("Frame") wrap.Size = UDim2.new(1, 0, 0, 0) wrap.AutomaticSize = Enum.AutomaticSize.Y wrap.BackgroundTransparency = 1 wrap.Parent = row
-					local lay = Instance.new("UIListLayout", wrap) lay.FillDirection = Enum.FillDirection.Horizontal lay.Padding = UD(0, 12) pcall(function() lay.Wraps = true end)
-					local accFns = {}
+					local row = Instance.new("Frame")
+					row.Size = UDim2.new(1, 0, 0, 0)
+					row.AutomaticSize = Enum.AutomaticSize.Y
+					row.BackgroundTransparency = 1
+					row.ClipsDescendants = true
+					row.LayoutOrder = nextOrder()
+					row.Parent = contentFrame
+					local rp = Instance.new("UIPadding", row)
+					rp.PaddingTop = UD(0, 10)
+					rp.PaddingBottom = UD(0, 10)
+					rp.PaddingLeft = UD(0, 16)
+					rp.PaddingRight = UD(0, 16)
+					local rowList = Instance.new("UIListLayout", row)
+					rowList.SortOrder = Enum.SortOrder.LayoutOrder
+					rowList.Padding = UD(0, 6)
+					if cCfg.Title and tostring(cCfg.Title) ~= "" then
+						local hdr = Instance.new("TextLabel")
+						hdr.Size = UDim2.new(1, 0, 0, 16)
+						hdr.BackgroundTransparency = 1
+						hdr.Font = Enum.Font.GothamMedium
+						hdr.TextSize = TS(12)
+						hdr.TextXAlignment = Enum.TextXAlignment.Left
+						hdr.TextYAlignment = Enum.TextYAlignment.Center
+						hdr.TextWrapped = true
+						hdr.TextColor3 = C.Muted
+						hdr.Text = tostring(cCfg.Title)
+						hdr.LayoutOrder = 1
+						hdr.Parent = row
+					end
+					local wrap = Instance.new("Frame")
+					wrap.Size = UDim2.new(1, 0, 0, 0)
+					wrap.AutomaticSize = Enum.AutomaticSize.Y
+					wrap.BackgroundTransparency = 1
+					wrap.LayoutOrder = 2
+					wrap.Parent = row
+					local lay = Instance.new("UIListLayout", wrap)
+					lay.FillDirection = Enum.FillDirection.Horizontal
+					lay.SortOrder = Enum.SortOrder.LayoutOrder
+					lay.Padding = UD(0, 12)
+					lay.VerticalAlignment = Enum.VerticalAlignment.Center
+					pcall(function() lay.Wraps = true end)
 					for i, o in ipairs(opts) do
 						local name = tostring(o)
 						states[name] = false
-						local item = Instance.new("TextButton") item.BackgroundTransparency = 1 item.Text = "" item.Size = U2(0, 0, 0, 22) item.AutomaticSize = Enum.AutomaticSize.X item.LayoutOrder = i item.Parent = wrap
-						local box = Instance.new("Frame") box.AnchorPoint = Vector2.new(0, 0.5) box.Size = U2(0, 14, 0, 14) box.Position = U2(0, 0, 0.5, 0) box.BackgroundColor3 = C.Off box.Parent = item
+						local item = Instance.new("TextButton")
+						item.Name = name
+						item.BackgroundTransparency = 1
+						item.Text = ""
+						item.AutoButtonColor = false
+						item.Size = U2(0, 0, 0, 22)
+						item.AutomaticSize = Enum.AutomaticSize.X
+						item.LayoutOrder = i
+						item.Parent = wrap
+						local box = Instance.new("Frame")
+						box.AnchorPoint = Vector2.new(0, 0.5)
+						box.Size = U2(0, 14, 0, 14)
+						box.Position = U2(0, 0, 0.5, 0)
+						box.BackgroundColor3 = C.Off
+						box.BorderSizePixel = 0
+						box.Parent = item
 						Instance.new("UICorner", box).CornerRadius = UD(0, 4)
-						local ilbl = Instance.new("TextLabel") ilbl.Position = U2(0, 20, 0, 0) ilbl.Size = U2(0, 0, 1, 0) ilbl.AutomaticSize = Enum.AutomaticSize.X ilbl.BackgroundTransparency = 1 ilbl.Font = Enum.Font.GothamMedium ilbl.TextSize = TS(12) ilbl.TextColor3 = C.Muted ilbl.Text = name ilbl.Parent = item
-						local function apply(vv) states[name] = vv and true or false box.BackgroundColor3 = states[name] and KazeLarge.Accent or C.Off end
+						local bSt2 = Instance.new("UIStroke", box)
+						bSt2.Thickness = TH(1)
+						bSt2.Color = C.Line
+						local tick = Instance.new("Frame")
+						tick.Size = UDim2.fromScale(1, 1)
+						tick.BackgroundTransparency = 1
+						tick.Visible = false
+						tick.Parent = box
+						local function makeTickArm(w, xs, ys, rot)
+							local arm = Instance.new("Frame")
+							arm.Size = U2(0, w, 0, 2)
+							arm.AnchorPoint = Vector2.new(0.5, 0.5)
+							arm.Position = UDim2.new(xs, 0, ys, 0)
+							arm.Rotation = rot
+							arm.BackgroundColor3 = Color3.new(1, 1, 1)
+							arm.BorderSizePixel = 0
+							arm.Parent = tick
+							Instance.new("UICorner", arm).CornerRadius = UDim.new(1, 0)
+						end
+						makeTickArm(5, 0.36, 0.62, 45)
+						makeTickArm(8, 0.62, 0.42, -45)
+						local ilbl = Instance.new("TextLabel")
+						ilbl.Position = U2(0, 20, 0, 0)
+						ilbl.Size = U2(0, 0, 1, 0)
+						ilbl.AutomaticSize = Enum.AutomaticSize.X
+						ilbl.BackgroundTransparency = 1
+						ilbl.Font = Enum.Font.GothamMedium
+						ilbl.TextSize = TS(12)
+						ilbl.TextXAlignment = Enum.TextXAlignment.Left
+						ilbl.TextYAlignment = Enum.TextYAlignment.Center
+						ilbl.TextColor3 = C.Muted
+						ilbl.Text = name
+						ilbl.Parent = item
+						local function apply(vv)
+							states[name] = vv and true or false
+							box.BackgroundColor3 = states[name] and KazeLarge.Accent or C.Off
+							bSt2.Color = states[name] and KazeLarge.Accent or C.Line
+							tick.Visible = states[name]
+						end
 						appliers[name] = apply
-						accFns[#accFns + 1] = addAccentListener(function(c) if states[name] and typeof(c) == "Color3" then box.BackgroundColor3 = c end end)
+						table.insert(accentCallbacks, function(c)
+							if states[name] and typeof(c) == "Color3" then
+								box.BackgroundColor3 = c
+								bSt2.Color = c
+							end
+						end)
 						if type(cCfg.Defaults) == "table" and cCfg.Defaults[name] then apply(true) end
-						item.MouseButton1Click:Connect(function() apply(not states[name]) if typeof(cb) == "function" then task.spawn(cb, name, states[name], table.clone(states)) end end)
+						item.MouseButton1Click:Connect(function()
+							apply(not states[name])
+							if typeof(cb) == "function" then task.spawn(cb, name, states[name], table.clone(states)) end
+						end)
 					end
 					register(row, cCfg.Title or table.concat(opts, " "))
-					local a = { Frame = row, GetValues = function() return table.clone(states) end, SetValue = function(_, name, vv) if appliers[tostring(name)] then appliers[tostring(name)](vv) end end }
-					return FinishElement(a, nil, row, function() for _, fn in ipairs(accFns) do removeAccentListener(fn) end end)
+					local a = {
+						Frame = row,
+						GetValues = function() return table.clone(states) end,
+						SetValue = function(_, name, vv)
+							if appliers[tostring(name)] then appliers[tostring(name)](vv) end
+						end,
+					}
+					a.OnChanged = function(_, fn) cb = ChainCallback(cb, fn) end
+					return FinishElement(a, nil, row)
 				end
 
 				return api
@@ -2207,77 +3290,427 @@ function KazeLarge:CreateWindow(cfg)
 
 			local function makeGroup(gCfg)
 				gCfg = gCfg or {}
-				local card = Instance.new("Frame") card.Size = UDim2.new(1, 0, 0, 0) card.AutomaticSize = Enum.AutomaticSize.Y card.BackgroundColor3 = C.Card card.ClipsDescendants = true card.Parent = scroller
+				local card = Instance.new("Frame")
+				card.Size = UDim2.new(1, 0, 0, 0)
+				card.AutomaticSize = Enum.AutomaticSize.Y
+				card.BackgroundColor3 = C.Card
+				card.BorderSizePixel = 0
+				card.ClipsDescendants = true
+				card.Parent = scroller
 				Instance.new("UICorner", card).CornerRadius = UD(0, 14)
-				local cSt = Instance.new("UIStroke", card) cSt.Thickness = TH(1) cSt.Color = C.LineSoft
-				Instance.new("UIListLayout", card).SortOrder = Enum.SortOrder.LayoutOrder
-				local header = Instance.new("Frame") header.Size = U2(1, 0, 0, 44) header.BackgroundTransparency = 1 header.LayoutOrder = 1 header.Parent = card
-				local hIcon = Instance.new("ImageLabel") hIcon.Size = U2(0, 17, 0, 17) hIcon.Position = U2(0, 16, 0.5, -8) hIcon.BackgroundTransparency = 1 hIcon.Image = ResolveIcon(gCfg.Icon or "layers") hIcon.ImageColor3 = KazeLarge.Accent hIcon.Parent = header
-				local accFn = addAccentListener(function(c) if typeof(c) == "Color3" then hIcon.ImageColor3 = c end end)
-				local hTxt = Instance.new("TextLabel") hTxt.Size = U2(1, -70, 1, 0) hTxt.Position = U2(0, 42, 0, 0) hTxt.BackgroundTransparency = 1 hTxt.Font = Enum.Font.GothamBold hTxt.TextSize = TS(13) hTxt.TextXAlignment = Enum.TextXAlignment.Left hTxt.TextColor3 = C.Muted hTxt.Text = string.upper(tostring(gCfg.Title or "GROUP")) hTxt.Parent = header
-				local chev = Instance.new("ImageLabel") chev.Size = U2(0, 14, 0, 14) chev.AnchorPoint = Vector2.new(1, 0.5) chev.Position = U2(1, -14, 0.5, 0) chev.BackgroundTransparency = 1 chev.Image = CHEVRON_ICON chev.ImageColor3 = C.Text chev.Rotation = 180 chev.Parent = header
-				local clipper = Instance.new("Frame") clipper.Size = UDim2.new(1, 0, 0, 0) clipper.AutomaticSize = Enum.AutomaticSize.Y clipper.BackgroundTransparency = 1 clipper.ClipsDescendants = true clipper.LayoutOrder = 2 clipper.Parent = card
-				local content = Instance.new("Frame") content.Size = UDim2.new(1, 0, 0, 0) content.AutomaticSize = Enum.AutomaticSize.Y content.BackgroundTransparency = 1 content.Parent = clipper
-				Instance.new("UIListLayout", content).SortOrder = Enum.SortOrder.LayoutOrder
+				local cSt = Instance.new("UIStroke", card)
+				cSt.Thickness = TH(1)
+				cSt.Color = C.LineSoft
+				local cStTween = nil
+				local cardList = Instance.new("UIListLayout", card)
+				cardList.SortOrder = Enum.SortOrder.LayoutOrder
+				cardList.Padding = UD(0, 0)
+				local header = Instance.new("Frame")
+				header.Size = U2(1, 0, 0, 44)
+				header.BackgroundTransparency = 1
+				header.LayoutOrder = 1
+				header.Parent = card
+				local hIcon = Instance.new("ImageLabel")
+				hIcon.Size = U2(0, 17, 0, 17)
+				hIcon.Position = U2(0, 16, 0.5, -8)
+				hIcon.BackgroundTransparency = 1
+				hIcon.ScaleType = Enum.ScaleType.Fit
+				hIcon.Image = ResolveIcon(gCfg.Icon or "layers")
+				hIcon.ImageColor3 = KazeLarge.Accent
+				hIcon.Parent = header
+				table.insert(accentCallbacks, function(c) if typeof(c) == "Color3" then hIcon.ImageColor3 = c end end)
+				local hTxt = Instance.new("TextLabel")
+				hTxt.Size = U2(1, -70, 1, 0)
+				hTxt.Position = U2(0, 42, 0, 0)
+				hTxt.BackgroundTransparency = 1
+				hTxt.Font = Enum.Font.GothamBold
+				hTxt.TextSize = TS(13)
+				hTxt.TextXAlignment = Enum.TextXAlignment.Left
+				hTxt.TextYAlignment = Enum.TextYAlignment.Center
+				hTxt.TextWrapped = true
+				hTxt.TextColor3 = C.Muted
+				hTxt.Text = string.upper(tostring(gCfg.Title or "GROUP"))
+				hTxt.Parent = header
+				local hDiv = Instance.new("Frame")
+				hDiv.Size = UDim2.new(1, 0, 0, TH(1))
+				hDiv.Position = UDim2.new(0, 0, 1, -TH(1))
+				hDiv.BackgroundColor3 = C.LineSoft
+				hDiv.BorderSizePixel = 0
+				hDiv.Parent = header
+				local chev = Instance.new("ImageLabel")
+				chev.Size = U2(0, 14, 0, 14)
+				chev.AnchorPoint = Vector2.new(1, 0.5)
+				chev.Position = U2(1, -14, 0.5, 0)
+				chev.BackgroundTransparency = 1
+				chev.ScaleType = Enum.ScaleType.Fit
+				chev.Image = CHEVRON_ICON
+				chev.ImageColor3 = C.Text
+				chev.Rotation = 180
+				chev.Parent = header
+				local clipper = Instance.new("Frame")
+				clipper.Size = UDim2.new(1, 0, 0, 0)
+				clipper.AutomaticSize = Enum.AutomaticSize.Y
+				clipper.BackgroundTransparency = 1
+				clipper.ClipsDescendants = true
+				clipper.LayoutOrder = 2
+				clipper.Parent = card
+				local content = Instance.new("Frame")
+				content.Size = UDim2.new(1, 0, 0, 0)
+				content.AutomaticSize = Enum.AutomaticSize.Y
+				content.BackgroundTransparency = 1
+				content.Parent = clipper
+				local cList = Instance.new("UIListLayout", content)
+				cList.SortOrder = Enum.SortOrder.LayoutOrder
+				cList.Padding = UD(0, 0)
+				local cPad = Instance.new("UIPadding", content)
+				cPad.PaddingBottom = UD(0, 6)
 				local isOpen = true
-				local function setOpen(v)
+				local openTween = nil
+				local function setClipperOpen(open, instant)
+					if openTween then openTween:Cancel() openTween = nil end
+					if open then
+						local target = content.AbsoluteSize.Y
+						if instant or target <= 0 then
+							clipper.AutomaticSize = Enum.AutomaticSize.Y
+							clipper.Size = UDim2.new(1, 0, 0, 0)
+						else
+							clipper.AutomaticSize = Enum.AutomaticSize.None
+							clipper.Size = UDim2.new(1, 0, 0, 0)
+							openTween = TweenService:Create(clipper, T_GEO, { Size = UDim2.new(1, 0, 0, target) })
+							local tw = openTween
+							tw.Completed:Connect(function()
+								if isOpen and clipper.Parent then clipper.AutomaticSize = Enum.AutomaticSize.Y end
+							end)
+							tw:Play()
+						end
+					else
+						clipper.AutomaticSize = Enum.AutomaticSize.None
+						clipper.Size = UDim2.new(1, 0, 0, clipper.AbsoluteSize.Y)
+						if instant then
+							clipper.Size = UDim2.new(1, 0, 0, 0)
+						else
+							openTween = TweenService:Create(clipper, T_GEO, { Size = UDim2.new(1, 0, 0, 0) })
+							openTween:Play()
+						end
+					end
+				end
+				local function paintHeader()
+					if cStTween then cStTween:Cancel() cStTween = nil end
+					cSt.Color = isOpen and KazeLarge.Accent or C.LineSoft
+					chev.ImageColor3 = isOpen and C.Text or C.Dim
+				end
+				local function setOpen(v, instant)
 					v = v ~= false
 					if isOpen == v then return end
 					isOpen = v
-					clipper.Visible = isOpen
+					setClipperOpen(isOpen, instant == true)
 					chev.Rotation = isOpen and 180 or 0
-					cSt.Color = isOpen and KazeLarge.Accent or C.LineSoft
+					paintHeader()
 				end
-				cSt.Color = KazeLarge.Accent
-				local headerClick = Instance.new("TextButton") headerClick.Size = UDim2.fromScale(1, 1) headerClick.BackgroundTransparency = 1 headerClick.Text = "" headerClick.Parent = header
-				headerClick.MouseButton1Click:Connect(function() setOpen(not isOpen) end)
+				local function toggleGroup() setOpen(not isOpen, false) end
+				paintHeader()
+				table.insert(accentCallbacks, function(c)
+					if typeof(c) == "Color3" and isOpen then
+						if cStTween then cStTween:Cancel() cStTween = nil end
+						cSt.Color = c
+					end
+				end)
+				table.insert(visualRefreshFns, paintHeader)
+				local headerClick = Instance.new("TextButton")
+				headerClick.Size = UDim2.fromScale(1, 1)
+				headerClick.BackgroundTransparency = 1
+				headerClick.Text = ""
+				headerClick.AutoButtonColor = false
+				headerClick.Parent = header
+				headerClick.MouseButton1Click:Connect(toggleGroup)
+				headerClick.MouseEnter:Connect(function()
+					if isOpen then return end
+					if cStTween then cStTween:Cancel() end
+					cStTween = TweenService:Create(cSt, T_FAST, { Color = C.Line })
+					cStTween:Play()
+				end)
+				headerClick.MouseLeave:Connect(function()
+					if isOpen then return end
+					if cStTween then cStTween:Cancel() end
+					cStTween = TweenService:Create(cSt, T_FAST, { Color = C.LineSoft })
+					cStTween:Play()
+				end)
 				local order = 0
 				local entries = {}
-				local function nextOrder() order += 1 return order end
+				local function nextOrder()
+					order = order + 1
+					return order
+				end
 				local function register(row, title, extras)
 					local e = { Row = row, Title = string.lower(tostring(title or "")), Extras = extras or {} }
 					table.insert(entries, e)
 					return e
 				end
-				table.insert(tabObj.Groups, { Card = card, Entries = entries, IsOpen = function() return isOpen end, SetOpen = function(v) setOpen(v) end })
+				local groupRec = {
+					Card = card,
+					Entries = entries,
+					IsOpen = function() return isOpen end,
+					SetOpen = function(v, instant) setOpen(v, instant) end,
+				}
+				table.insert(tabObj.Groups, groupRec)
 				local groupApi = BuildElements({ content = content, menuParent = content, register = register, nextOrder = nextOrder })
 				groupApi.Frame = card
 				groupApi.Entries = entries
-				groupApi.SetOpen = function(_, v) setOpen(v) end
-				groupApi.ToggleOpen = function() setOpen(not isOpen) end
-				groupApi.IsOpen = function() return isOpen end
-				groupApi.Destroy = function() removeAccentListener(accFn) card:Destroy() end
 
 				function groupApi:SectionUI(sCfg)
 					sCfg = sCfg or {}
-					local sectionWrapper = Instance.new("Frame") sectionWrapper.Size = UDim2.new(1, 0, 0, 0) sectionWrapper.AutomaticSize = Enum.AutomaticSize.Y sectionWrapper.BackgroundTransparency = 1 sectionWrapper.LayoutOrder = nextOrder() sectionWrapper.Parent = content
-					local sectionBox = Instance.new("Frame") sectionBox.Size = UDim2.new(1, -N(12), 0, 0) sectionBox.AutomaticSize = Enum.AutomaticSize.Y sectionBox.AnchorPoint = Vector2.new(0.5, 0) sectionBox.Position = UDim2.new(0.5, 0, 0, 0) sectionBox.BackgroundTransparency = 1 sectionBox.Parent = sectionWrapper
-					Instance.new("UIListLayout", sectionBox).SortOrder = Enum.SortOrder.LayoutOrder
-					local sHeader = Instance.new("Frame") sHeader.Size = U2(1, 0, 0, sCfg.Description and 50 or 44) sHeader.BackgroundTransparency = 1 sHeader.LayoutOrder = 1 sHeader.Parent = sectionBox
+					local sTitle = tostring(sCfg.Title or "Section")
+					local sDesc = sCfg.Description and tostring(sCfg.Description) or nil
+					local sIcon = sCfg.Icon or "layers"
+					local sectionWrapper = Instance.new("Frame")
+					sectionWrapper.Size = UDim2.new(1, 0, 0, 0)
+					sectionWrapper.AutomaticSize = Enum.AutomaticSize.Y
+					sectionWrapper.BackgroundTransparency = 1
+					sectionWrapper.LayoutOrder = nextOrder()
+					sectionWrapper.Parent = content
+					local sectionBox = Instance.new("Frame")
+					sectionBox.Size = UDim2.new(1, -N(12), 0, 0)
+					sectionBox.AutomaticSize = Enum.AutomaticSize.Y
+					sectionBox.AnchorPoint = Vector2.new(0.5, 0)
+					sectionBox.Position = UDim2.new(0.5, 0, 0, 0)
+					sectionBox.BackgroundTransparency = 1
+					sectionBox.Parent = sectionWrapper
+					local boxList = Instance.new("UIListLayout", sectionBox)
+					boxList.SortOrder = Enum.SortOrder.LayoutOrder
+					boxList.Padding = UD(0, 0)
+					local sHeader = Instance.new("Frame")
+					sHeader.Size = U2(1, 0, 0, sDesc and 50 or 44)
+					sHeader.BackgroundTransparency = 1
+					sHeader.LayoutOrder = 1
+					sHeader.Parent = sectionBox
 					Instance.new("UICorner", sHeader).CornerRadius = UD(0, 12)
-					local sTitleLab = Instance.new("TextLabel") sTitleLab.Size = U2(1, -100, 0, 18) sTitleLab.Position = U2(0, 16, 0.5, sCfg.Description and -8 or 0) sTitleLab.AnchorPoint = Vector2.new(0, 0.5) sTitleLab.BackgroundTransparency = 1 sTitleLab.Font = Enum.Font.GothamBold sTitleLab.TextSize = TS(14) sTitleLab.TextXAlignment = Enum.TextXAlignment.Left sTitleLab.TextColor3 = C.Text sTitleLab.Text = tostring(sCfg.Title or "Section") sTitleLab.Parent = sHeader
-					local sChev = Instance.new("ImageLabel") sChev.Size = U2(0, 16, 0, 16) sChev.AnchorPoint = Vector2.new(1, 0.5) sChev.Position = U2(1, -16, 0.5, 0) sChev.BackgroundTransparency = 1 sChev.Image = CHEVRON_ICON sChev.ImageColor3 = C.Dim sChev.Parent = sHeader
-					local sContent = Instance.new("Frame") sContent.Size = UDim2.new(1, 0, 0, 0) sContent.AutomaticSize = Enum.AutomaticSize.Y sContent.BackgroundTransparency = 1 sContent.Visible = false sContent.LayoutOrder = 2 sContent.Parent = sectionBox
-					Instance.new("UIListLayout", sContent).SortOrder = Enum.SortOrder.LayoutOrder
+					local sSt = Instance.new("UIStroke", sHeader)
+					sSt.Thickness = TH(1)
+					sSt.Color = C.Line
+					sSt.Transparency = 0.45
+					local sStTween = nil
+					local tile = Instance.new("Frame")
+					tile.AnchorPoint = Vector2.new(0, 0.5)
+					tile.Position = U2(0, 12, 0.5, 0)
+					tile.Size = U2(0, 28, 0, 28)
+					tile.BackgroundColor3 = KazeLarge.Accent
+					tile.BackgroundTransparency = 0.84
+					tile.BorderSizePixel = 0
+					tile.Parent = sHeader
+					Instance.new("UICorner", tile).CornerRadius = UD(0, 8)
+					local tileIcon = Instance.new("ImageLabel")
+					tileIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+					tileIcon.Position = UDim2.fromScale(0.5, 0.5)
+					tileIcon.Size = U2(0, 16, 0, 16)
+					tileIcon.BackgroundTransparency = 1
+					tileIcon.Image = ResolveIcon(sIcon)
+					tileIcon.ImageColor3 = C.BlueHi
+					tileIcon.ScaleType = Enum.ScaleType.Fit
+					tileIcon.Parent = tile
+					table.insert(accentCallbacks, function(c)
+						if typeof(c) ~= "Color3" then return end
+						tile.BackgroundColor3 = c
+						tileIcon.ImageColor3 = Color3.new(1, 1, 1):Lerp(c, 0.25)
+					end)
+					local sTitleLab = Instance.new("TextLabel")
+					sTitleLab.AnchorPoint = Vector2.new(0, 0.5)
+					sTitleLab.Size = U2(1, -100, 0, 18)
+					sTitleLab.Position = U2(0, 52, 0.5, sDesc and -8 or 0)
+					sTitleLab.BackgroundTransparency = 1
+					sTitleLab.Text = sTitle
+					sTitleLab.Font = Enum.Font.GothamBold
+					sTitleLab.TextSize = TS(14)
+					sTitleLab.TextXAlignment = Enum.TextXAlignment.Left
+					sTitleLab.TextYAlignment = Enum.TextYAlignment.Center
+					sTitleLab.TextWrapped = true
+					sTitleLab.TextColor3 = C.Text
+					sTitleLab.Parent = sHeader
+					if sDesc then
+						local dLab = Instance.new("TextLabel")
+						dLab.AnchorPoint = Vector2.new(0, 0.5)
+						dLab.Size = U2(1, -100, 0, 14)
+						dLab.Position = U2(0, 52, 0.5, 10)
+						dLab.BackgroundTransparency = 1
+						dLab.Text = sDesc
+						dLab.Font = Enum.Font.GothamMedium
+						dLab.TextSize = TS(11)
+						dLab.TextXAlignment = Enum.TextXAlignment.Left
+						dLab.TextYAlignment = Enum.TextYAlignment.Center
+						dLab.TextWrapped = true
+						dLab.TextColor3 = C.Muted
+						dLab.Parent = sHeader
+					end
+					local sChev = Instance.new("ImageLabel")
+					sChev.AnchorPoint = Vector2.new(1, 0.5)
+					sChev.Position = U2(1, -16, 0.5, 0)
+					sChev.Size = U2(0, 16, 0, 16)
+					sChev.BackgroundTransparency = 1
+					sChev.ScaleType = Enum.ScaleType.Fit
+					sChev.Image = CHEVRON_ICON
+					sChev.Rotation = 0
+					sChev.ImageColor3 = C.Dim
+					sChev.Parent = sHeader
+					local sClip = Instance.new("Frame")
+					sClip.Size = UDim2.new(1, 0, 0, 0)
+					sClip.BackgroundTransparency = 1
+					sClip.ClipsDescendants = true
+					sClip.LayoutOrder = 2
+					sClip.Parent = sectionBox
+					local treeLine = Instance.new("Frame")
+					treeLine.Position = U2(0, 14, 0, 2)
+					treeLine.Size = UDim2.new(0, 2, 1, -8)
+					treeLine.BorderSizePixel = 0
+					treeLine.BackgroundColor3 = KazeLarge.Accent
+					treeLine.BackgroundTransparency = 0.55
+					treeLine.Parent = sClip
+					Instance.new("UICorner", treeLine).CornerRadius = UDim.new(1, 0)
+					table.insert(accentCallbacks, function(c) if typeof(c) == "Color3" then treeLine.BackgroundColor3 = c end end)
+					local sContent = Instance.new("Frame")
+					sContent.Size = UDim2.new(1, 0, 0, 0)
+					sContent.AutomaticSize = Enum.AutomaticSize.Y
+					sContent.BackgroundTransparency = 1
+					sContent.Parent = sClip
+					local sList = Instance.new("UIListLayout", sContent)
+					sList.SortOrder = Enum.SortOrder.LayoutOrder
+					sList.Padding = UD(0, 5)
+					local sPad = Instance.new("UIPadding", sContent)
+					sPad.PaddingTop = UD(0, 6)
+					sPad.PaddingBottom = UD(0, 8)
+					sPad.PaddingLeft = UD(0, 24)
+					sPad.PaddingRight = UD(0, 5)
 					local sOpen = false
-					local function sSetOpen(v) sOpen = v ~= false sContent.Visible = sOpen sChev.Rotation = sOpen and 180 or 0 end
-					local sClick = Instance.new("TextButton") sClick.Size = UDim2.fromScale(1, 1) sClick.BackgroundTransparency = 1 sClick.Text = "" sClick.Parent = sHeader
-					sClick.MouseButton1Click:Connect(function() sSetOpen(not sOpen) end)
-					-- Register nested rows directly into parent group's entries so search doesn't double-scan
+					local sTween = nil
+					local function sSetClip(open, instant)
+						if sTween then sTween:Cancel() sTween = nil end
+						if open then
+							local target = sContent.AbsoluteSize.Y
+							if instant or target <= 0 then
+								sClip.AutomaticSize = Enum.AutomaticSize.Y
+								sClip.Size = UDim2.new(1, 0, 0, 0)
+							else
+								sClip.AutomaticSize = Enum.AutomaticSize.None
+								sClip.Size = UDim2.new(1, 0, 0, 0)
+								sTween = TweenService:Create(sClip, T_GEO, { Size = UDim2.new(1, 0, 0, target) })
+								local tw = sTween
+								tw.Completed:Connect(function()
+									if sOpen and sClip.Parent then sClip.AutomaticSize = Enum.AutomaticSize.Y end
+								end)
+								tw:Play()
+							end
+						else
+							sClip.AutomaticSize = Enum.AutomaticSize.None
+							sClip.Size = UDim2.new(1, 0, 0, sClip.AbsoluteSize.Y)
+							if instant then
+								sClip.Size = UDim2.new(1, 0, 0, 0)
+							else
+								sTween = TweenService:Create(sClip, T_GEO, { Size = UDim2.new(1, 0, 0, 0) })
+								sTween:Play()
+							end
+						end
+					end
+					local function sPaint()
+						if sStTween then sStTween:Cancel() sStTween = nil end
+						sSt.Color = sOpen and KazeLarge.Accent or C.Line
+						sSt.Transparency = sOpen and 0.1 or 0.45
+						sChev.ImageColor3 = sOpen and C.Text or C.Dim
+					end
+					local function sSetOpen(v, instant)
+						v = v ~= false
+						if sOpen == v then return end
+						sOpen = v
+						sSetClip(sOpen, instant == true)
+						sChev.Rotation = sOpen and 180 or 0
+						sPaint()
+					end
+					sPaint()
+					table.insert(accentCallbacks, function(c)
+						if typeof(c) == "Color3" and sOpen then
+							if sStTween then sStTween:Cancel() sStTween = nil end
+							sSt.Color = c
+						end
+					end)
+					table.insert(visualRefreshFns, sPaint)
+					local sClick = Instance.new("TextButton")
+					sClick.Size = UDim2.fromScale(1, 1)
+					sClick.BackgroundTransparency = 1
+					sClick.Text = ""
+					sClick.AutoButtonColor = false
+					sClick.Parent = sHeader
+					sClick.MouseButton1Click:Connect(function() sSetOpen(not sOpen, false) end)
+					sClick.MouseEnter:Connect(function()
+						if sOpen then return end
+						if sStTween then sStTween:Cancel() end
+						sStTween = TweenService:Create(sSt, T_FAST, { Color = C.Line, Transparency = 0.15 })
+						sStTween:Play()
+					end)
+					sClick.MouseLeave:Connect(function()
+						if sOpen then return end
+						if sStTween then sStTween:Cancel() end
+						sStTween = TweenService:Create(sSt, T_FAST, { Color = C.Line, Transparency = 0.45 })
+						sStTween:Play()
+					end)
 					local sOrder = 0
-					local function sNext() sOrder += 1 return sOrder end
-					local secApi = BuildElements({ content = sContent, menuParent = sContent, register = register, nextOrder = sNext })
+					local sEntries = {}
+					local function sNext()
+						sOrder = sOrder + 1
+						return sOrder
+					end
+					local function sRegister(row, title, extras)
+						local e = register(row, title, extras)
+						table.insert(sEntries, e)
+						return e
+					end
+					local sectionRec = {
+						Card = sectionWrapper,
+						Entries = sEntries,
+						IsOpen = function() return sOpen end,
+						SetOpen = function(v, instant) sSetOpen(v, instant) end,
+					}
+					table.insert(tabObj.Groups, sectionRec)
+					local secApi = BuildElements({ content = sContent, menuParent = sContent, register = sRegister, nextOrder = sNext })
 					secApi.Frame = sectionWrapper
-					secApi.SetOpen = function(_, v) sSetOpen(v) end
-					secApi.ToggleOpen = function() sSetOpen(not sOpen) end
-					secApi.IsOpen = function() return sOpen end
+					secApi.SetOpen = function(_, v, instant) sSetOpen(v, instant) end
+					secApi.ToggleOpen = function(_) sSetOpen(not sOpen, false) end
+					secApi.IsOpen = function(_) return sOpen end
+					secApi.SetVisible = ElementSetVisible
+					secApi.Destroy = ElementDestroy
 					return secApi
 				end
+
+				groupApi.SetVisible = ElementSetVisible
+				groupApi.Destroy = ElementDestroy
+				groupApi.SetOpen = function(_, v, instant) setOpen(v, instant) end
+				groupApi.ToggleOpen = function(_) toggleGroup() end
+				groupApi.IsOpen = function(_) return isOpen end
 				return groupApi
 			end
 
-			function colApi:Group(gCfg) currentGroup = makeGroup(gCfg) return currentGroup end
+			function colApi:Group(gCfg)
+				currentGroup = makeGroup(gCfg)
+				return currentGroup
+			end
 			colApi.Section = colApi.Group
+			local function autoGroup()
+				if not currentGroup then
+					currentGroup = makeGroup({ Title = colTitle or "Settings", Icon = "settings" })
+				end
+				return currentGroup
+			end
+			function colApi:Toggle(c) return autoGroup():Toggle(c) end
+			function colApi:Slider(c) return autoGroup():Slider(c) end
+			function colApi:Stepper(c) return autoGroup():Stepper(c) end
+			function colApi:Button(c) return autoGroup():Button(c) end
+			function colApi:Paragraph(c) return autoGroup():Paragraph(c) end
+			function colApi:Label(c) return autoGroup():Label(c) end
+			function colApi:Separator() return autoGroup():Separator() end
+			function colApi:TextBox(c) return autoGroup():TextBox(c) end
+			function colApi:Dropdown(c) return autoGroup():Dropdown(c) end
+			function colApi:BoxDropdown(c) return autoGroup():BoxDropdown(c) end
+			function colApi:MultiSelect(c) return autoGroup():MultiSelect(c) end
+			function colApi:Keybind(c) return autoGroup():Keybind(c) end
+			function colApi:ColorPicker(c) return autoGroup():ColorPicker(c) end
+			function colApi:CheckboxRow(c) return autoGroup():CheckboxRow(c) end
+			function colApi:SectionUI(c) return autoGroup():SectionUI(c) end
 			colApi.Frame = colFrame
 			return colApi
 		end
@@ -2294,7 +3727,11 @@ function KazeLarge:CreateWindow(cfg)
 			Button = btn,
 			Page = page,
 			SetBadge = function(_, v) tabObj:SetBadge(v) end,
-			AddColumn = function(_, cTitle) local c = makeColumn(cTitle) layoutColumns() return c end,
+			AddColumn = function(_, cTitle)
+				local c = makeColumn(cTitle)
+				layoutColumns()
+				return c
+			end,
 			Select = function() selectTab(tabObj) end,
 		}
 	end
@@ -2318,7 +3755,6 @@ function KazeLarge:CreateWindow(cfg)
 			task.wait(1)
 		end
 	end)
-
 	local function Rewire()
 		if viewportConn then viewportConn:Disconnect() viewportConn = nil end
 		local cam = workspace.CurrentCamera
