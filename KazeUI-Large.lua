@@ -1,3 +1,12 @@
+--==============================================================================
+-- KAZE•UI LARGE  v6.16.1  "CLEAN BUILD"
+--  Repaired: removed injected spaces/corruption from strings & identifiers.
+--  Features: collapsible groups (open by default) + SectionUI, multi dropdowns,
+--  mouse keybinds, box grids w/ player lists, resize grip, camera lock,
+--  rich-text telemetry, configurable open button size, wrapped text (no "..."
+--  cutoff), no double button edge, plain arrow icon, exit button optional.
+--==============================================================================
+
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UIS = game:GetService("UserInputService")
@@ -35,6 +44,7 @@ local ScreenGui = makeGui("KazeLargeMain", 50, parent)
 local OpenButtonGui = makeGui("KazeLargeOpen", 60, parent)
 local NotifGui = makeGui("KazeLargeNotif", 300, parent)
 
+--============================ CAMERA LOCK =====================================
 local CameraLocker = Instance.new("TextButton")
 CameraLocker.Name = "CameraLocker"
 CameraLocker.Size = UDim2.fromOffset(0, 0)
@@ -64,6 +74,7 @@ local cameraLockWatchdogConn = UIS.InputEnded:Connect(function(input)
 end)
 local cameraLockFocusConn = UIS.WindowFocusReleased:Connect(ForceUnlockCamera)
 
+--============================ ICONS ===========================================
 local IconsMap = {}
 pcall(function()
 	if game and game.HttpGet then
@@ -115,14 +126,17 @@ local function FormatImage(id)
 	FormatCache[id] = out
 	return out
 end
+
 local function ResolveIcon(id)
 	local r = FormatImage(id)
 	return r ~= "" and r or FALLBACK_ICON
 end
+
 local function AvatarThumb(userId)
 	return "rbxthumb://type=AvatarHeadShot&id=" .. tostring(userId) .. "&w=48&h=48"
 end
 
+--==================== INTEGER PIXEL METRICS ===================================
 local DESIGN_W, DESIGN_H = 960, 620
 local SCALE = 1
 local function Viewport()
@@ -133,16 +147,19 @@ do
 	local vp = Viewport()
 	SCALE = math.clamp(math.min((vp.X - 24) / DESIGN_W, (vp.Y - 24) / DESIGN_H), 0.55, 1)
 end
+
 local function N(n) return math.floor((tonumber(n) or 0) * SCALE + 0.5) end
 local function U2(xs, xo, ys, yo) return UDim2.new(xs, N(xo), ys, N(yo)) end
 local function UD(xs, xo) return UDim.new(xs, N(xo)) end
 local function TS(n) return math.clamp(N(n), 11, 40) end
 local function TH(n) return math.max(1, N(n)) end
+
 local function MeasureText(txt, size, font, maxW)
 	local ok, sz = pcall(TextService.GetTextSize, TextService, tostring(txt or ""), size, font, Vector2.new(math.max(20, maxW), 2000))
 	return ok and sz or Vector2.new(maxW, size)
 end
 
+--============================ PALETTE / TWEENS ================================
 local C = {
 	Window = Color3.fromRGB(10, 12, 19),
 	Card = Color3.fromRGB(13, 16, 25),
@@ -275,6 +292,7 @@ function KazeLarge:SetFlag(flag, val)
 	return false
 end
 
+--============================ NOTIFICATIONS ===================================
 local NotifContainer = Instance.new("Frame")
 NotifContainer.Name = "NotifContainer"
 NotifContainer.Size = U2(0, 320, 1, 0)
@@ -434,6 +452,7 @@ function KazeLarge:Notify(cfg)
 	return { Dismiss = dismiss }
 end
 
+--============================ CONFIGS =========================================
 local CFG_FOLDER = "KazeLargeConfigs"
 local function CfgPath(n)
 	local safe = string.gsub(tostring(n or ""), "[^%w%-%_ ]", "_")
@@ -501,6 +520,7 @@ function KazeLarge:DeleteConfig(name)
 	return false
 end
 
+--============================ WINDOW ==========================================
 function KazeLarge:CreateWindow(cfg)
 	cfg = cfg or {}
 	local titleStr = tostring(cfg.Title or "KAZE•UI")
@@ -535,7 +555,6 @@ function KazeLarge:CreateWindow(cfg)
 		for _, fn in ipairs(accentCallbacks) do pcall(fn, col) end
 	end
 	table.insert(KazeLarge._AccentSetters, setAccent)
-
 	local function RefreshVisuals()
 		for _, fn in ipairs(visualRefreshFns) do pcall(fn) end
 	end
@@ -565,12 +584,11 @@ function KazeLarge:CreateWindow(cfg)
 	local function relayoutAll()
 		for _, fn in ipairs(relayoutFns) do pcall(fn) end
 	end
-
 	local function clampPosition(x, y, w, h, vp)
 		local minX = math.min(0, vp.X - w)
 		local maxX = math.max(0, vp.X - w)
-		local minY = math.min(TOP_SAFE, vp.Y - h)
-		local maxY = math.max(TOP_SAFE, vp.Y - h)
+		local minY = math.min(0, vp.Y - h)
+		local maxY = math.max(0, vp.Y - h)
 		return math.clamp(x, minX, maxX), math.clamp(y, minY, maxY)
 	end
 	local function computeGeometry()
@@ -606,6 +624,7 @@ function KazeLarge:CreateWindow(cfg)
 	end
 	applyGeometry(false)
 
+	--========================= TOP BAR ========================================
 	local topBar = Instance.new("Frame")
 	topBar.Size = UDim2.new(1, 0, 0, TOP_H)
 	topBar.BackgroundTransparency = 1
@@ -656,7 +675,6 @@ function KazeLarge:CreateWindow(cfg)
 	ver.Text = subStr .. " · " .. verStr
 	ver.LayoutOrder = 2
 	ver.Parent = leftCluster
-
 	local rightCluster = Instance.new("Frame")
 	rightCluster.AnchorPoint = Vector2.new(1, 0.5)
 	rightCluster.Position = U2(1, -16, 0.5, 0)
@@ -719,6 +737,7 @@ function KazeLarge:CreateWindow(cfg)
 	topDiv.BorderSizePixel = 0
 	topDiv.Parent = topBar
 
+	--========================= BODY / SIDEBAR =================================
 	local body = Instance.new("Frame")
 	body.Size = UDim2.new(1, 0, 1, -TOP_H)
 	body.Position = UDim2.fromOffset(0, TOP_H)
@@ -791,6 +810,7 @@ function KazeLarge:CreateWindow(cfg)
 	pagesHolder.ClipsDescendants = true
 	pagesHolder.Parent = content
 
+	--========================= PERMANENT OPEN ORB =============================
 	local obCfg = type(cfg.OpenButton) == "table" and cfg.OpenButton or {}
 	local requestedOpenSize = obCfg.Size
 	local openW, openH = 54, 54
@@ -814,7 +834,8 @@ function KazeLarge:CreateWindow(cfg)
 	miniBtn.Parent = OpenButtonGui
 	local miniCorner = Instance.new("UICorner", miniBtn)
 	local miniIcon = Instance.new("ImageLabel")
-	miniIcon.Size = UDim2.fromOffset(math.max(14, math.floor(math.min(miniW, miniH) * 0.44)), math.max(14, math.floor(math.min(miniW, miniH) * 0.44)))
+	local iconInit = math.max(14, math.floor(math.min(miniW, miniH) * 0.44))
+	miniIcon.Size = UDim2.fromOffset(iconInit, iconInit)
 	miniIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 	miniIcon.Position = UDim2.fromScale(0.5, 0.5)
 	miniIcon.BackgroundTransparency = 1
@@ -829,7 +850,25 @@ function KazeLarge:CreateWindow(cfg)
 	miniStroke.Color = accent
 	table.insert(accentCallbacks, function(c) if typeof(c) == "Color3" then miniStroke.Color = c end end)
 	miniCorner.CornerRadius = UDim.new(0, math.max(N(8), math.floor(math.min(miniW, miniH) * 0.22)))
+	local function setOpenButtonSize(size)
+		local w, h
+		if typeof(size) == "UDim2" then
+			w, h = size.X.Offset, size.Y.Offset
+		elseif type(size) == "number" then
+			w, h = size, size
+		else
+			return false
+		end
+		miniW = N(math.clamp(w, 28, 128))
+		miniH = N(math.clamp(h, 28, 128))
+		miniBtn.Size = UDim2.fromOffset(miniW, miniH)
+		local iconSize = math.max(14, math.floor(math.min(miniW, miniH) * 0.44))
+		miniIcon.Size = UDim2.fromOffset(iconSize, iconSize)
+		miniCorner.CornerRadius = UDim.new(0, math.max(N(8), math.floor(math.min(miniW, miniH) * 0.22)))
+		return true
+	end
 
+	--========================= STATE MACHINE ==================================
 	local hideDelayThread = nil
 	local function cancelHideThread()
 		if hideDelayThread then pcall(task.cancel, hideDelayThread) hideDelayThread = nil end
@@ -875,15 +914,14 @@ function KazeLarge:CreateWindow(cfg)
 		applyGeometry(true)
 		RefreshVisuals()
 	end)
-
 	local viewportConn, cameraConn = nil, nil
 	local function destroyAll()
 		cancelHideThread()
 		ForceUnlockCamera()
-		if cameraLockWatchdogConn then cameraLockWatchdogConn:Disconnect() end
-		if cameraLockFocusConn then cameraLockFocusConn:Disconnect() end
-		if viewportConn then viewportConn:Disconnect() end
-		if cameraConn then cameraConn:Disconnect() end
+		if cameraLockWatchdogConn then cameraLockWatchdogConn:Disconnect() cameraLockWatchdogConn = nil end
+		if cameraLockFocusConn then cameraLockFocusConn:Disconnect() cameraLockFocusConn = nil end
+		if viewportConn then viewportConn:Disconnect() viewportConn = nil end
+		if cameraConn then cameraConn:Disconnect() cameraConn = nil end
 		for i = #KazeLarge._AccentSetters, 1, -1 do
 			if KazeLarge._AccentSetters[i] == setAccent then table.remove(KazeLarge._AccentSetters, i) break end
 		end
@@ -895,7 +933,7 @@ function KazeLarge:CreateWindow(cfg)
 		NotifGui:Destroy()
 	end
 
-
+	--========================= RED EXIT CONFIRM ===============================
 	local InteractionBlocker = Instance.new("TextButton")
 	InteractionBlocker.Size = UDim2.fromScale(1, 1)
 	InteractionBlocker.BackgroundColor3 = Color3.new(0, 0, 0)
@@ -937,7 +975,7 @@ function KazeLarge:CreateWindow(cfg)
 		dIcon.ScaleType = Enum.ScaleType.Fit
 		dIcon.ZIndex = 102
 		local dTitle = Instance.new("TextLabel", dlg)
-		dTitle.Size = UDim2.new(1, -40, 0, 20)
+		dTitle.Size = U2(1, -40, 0, 20)
 		dTitle.Position = U2(0, 20, 0, 44)
 		dTitle.BackgroundTransparency = 1
 		dTitle.Text = exitTitle
@@ -947,7 +985,7 @@ function KazeLarge:CreateWindow(cfg)
 		dTitle.TextXAlignment = Enum.TextXAlignment.Center
 		dTitle.ZIndex = 102
 		local dBody = Instance.new("TextLabel", dlg)
-		dBody.Size = UDim2.new(1, -40, 0, 32)
+		dBody.Size = U2(1, -40, 0, 32)
 		dBody.Position = U2(0, 20, 0, 68)
 		dBody.BackgroundTransparency = 1
 		dBody.Text = "This closes the interface and unloads every element."
@@ -958,7 +996,7 @@ function KazeLarge:CreateWindow(cfg)
 		dBody.TextXAlignment = Enum.TextXAlignment.Center
 		dBody.ZIndex = 102
 		local btnRow = Instance.new("Frame", dlg)
-		btnRow.Size = UDim2.new(1, -40, 0, 34)
+		btnRow.Size = U2(1, -40, 0, 34)
 		btnRow.Position = U2(0, 20, 1, -46)
 		btnRow.BackgroundTransparency = 1
 		btnRow.ZIndex = 102
@@ -1024,7 +1062,7 @@ function KazeLarge:CreateWindow(cfg)
 		end
 		topBar.Active = true
 		topBar.InputBegan:Connect(function(input)
-			if maximized or minimized then return end
+			if maximized or minimized or confirmOpen then return end
 			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 				stop()
 				dragging = true
@@ -1048,7 +1086,6 @@ function KazeLarge:CreateWindow(cfg)
 		end)
 		topBar.Destroying:Connect(stop)
 	end
-
 	do
 		local dragInput, dragStart, startPos, moved = nil, nil, nil, false
 		local moveConn, endConn
@@ -1091,6 +1128,7 @@ function KazeLarge:CreateWindow(cfg)
 		miniBtn.Destroying:Connect(stop)
 	end
 
+	--========================= RESIZE HANDLE ==================================
 	local resizeHandle = Instance.new("ImageLabel")
 	resizeHandle.Size = U2(0, 22, 0, 22)
 	resizeHandle.Position = U2(1, -20, 1, -20)
@@ -1119,7 +1157,7 @@ function KazeLarge:CreateWindow(cfg)
 			UnlockCamera()
 		end
 		resizeHandle.InputBegan:Connect(function(input)
-			if maximized or minimized then return end
+			if maximized or minimized or confirmOpen then return end
 			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 				stopResize()
 				rInput = input
@@ -1147,6 +1185,7 @@ function KazeLarge:CreateWindow(cfg)
 		resizeHandle.Destroying:Connect(stopResize)
 	end
 
+	--========================= TABS / COLUMNS =================================
 	local tabs = {}
 	local activeTab = nil
 	local function paintTab(t, on)
@@ -1171,24 +1210,6 @@ function KazeLarge:CreateWindow(cfg)
 	table.insert(visualRefreshFns, function()
 		for _, t in ipairs(tabs) do paintTab(t, t == activeTab) end
 	end)
-
-	local function setOpenButtonSize(size)
-		local w, h
-		if typeof(size) == "UDim2" then
-			w, h = size.X.Offset, size.Y.Offset
-		elseif type(size) == "number" then
-			w, h = size, size
-		else
-			return false
-		end
-		miniW = N(math.clamp(w, 28, 128))
-		miniH = N(math.clamp(h, 28, 128))
-		miniBtn.Size = UDim2.fromOffset(miniW, miniH)
-		local iconSize = math.max(14, math.floor(math.min(miniW, miniH) * 0.44))
-		miniIcon.Size = UDim2.fromOffset(iconSize, iconSize)
-		miniCorner.CornerRadius = UDim.new(0, math.max(N(8), math.floor(math.min(miniW, miniH) * 0.22)))
-		return true
-	end
 
 	local winApi = {
 		ScreenGui = ScreenGui,
@@ -1360,7 +1381,6 @@ function KazeLarge:CreateWindow(cfg)
 			end
 			list:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(updateCanvas)
 			task.defer(updateCanvas)
-
 			local colApi = {}
 			local currentGroup = nil
 
@@ -1370,7 +1390,6 @@ function KazeLarge:CreateWindow(cfg)
 				local register = ctx.register
 				local nextOrder = ctx.nextOrder
 				local api = {}
-
 				local function newRow(h)
 					local row = Instance.new("Frame")
 					row.Size = U2(1, 0, 0, h or 46)
@@ -1465,9 +1484,8 @@ function KazeLarge:CreateWindow(cfg)
 						return tostring(v)
 					end
 					local val = snap(sCfg.Default ~= nil and sCfg.Default or minV)
-					local titleStr = tostring(sCfg.Title or "")
 					local row = newRow(46)
-					local lbl = rowLabel(row, sCfg.Icon or "sliders-horizontal", titleStr, 250)
+					local lbl = rowLabel(row, sCfg.Icon or "sliders-horizontal", sCfg.Title, 250)
 					local valLbl = Instance.new("TextLabel")
 					valLbl.AnchorPoint = Vector2.new(1, 0.5)
 					valLbl.Size = U2(0, 56, 1, 0)
@@ -1670,7 +1688,7 @@ function KazeLarge:CreateWindow(cfg)
 					pSt.Transparency = 0.25
 					local pressScale = Instance.new("UIScale", press)
 					pressScale.Scale = 1
-					local LEFT = N(16)
+					local LEFT = N(34)
 					local titleLab = Instance.new("TextLabel")
 					titleLab.BackgroundTransparency = 1
 					titleLab.Font = Enum.Font.GothamBold
@@ -1818,7 +1836,7 @@ function KazeLarge:CreateWindow(cfg)
 					local rp = Instance.new("UIPadding", row)
 					rp.PaddingTop = UD(0, 10)
 					rp.PaddingBottom = UD(0, 12)
-					rp.PaddingLeft = UD(0, 16)
+					rp.PaddingLeft = UD(0, 40)
 					rp.PaddingRight = UD(0, 16)
 					local rl2 = Instance.new("UIListLayout", row)
 					rl2.SortOrder = Enum.SortOrder.LayoutOrder
@@ -1867,7 +1885,7 @@ function KazeLarge:CreateWindow(cfg)
 					local rp = Instance.new("UIPadding", row)
 					rp.PaddingTop = UD(0, 9)
 					rp.PaddingBottom = UD(0, 9)
-					rp.PaddingLeft = UD(0, 16)
+					rp.PaddingLeft = UD(0, 40)
 					rp.PaddingRight = UD(0, 16)
 					local lb = Instance.new("TextLabel")
 					lb.Size = UDim2.new(1, 0, 0, 0)
@@ -2694,7 +2712,7 @@ function KazeLarge:CreateWindow(cfg)
 					local rp = Instance.new("UIPadding", row)
 					rp.PaddingTop = UD(0, 10)
 					rp.PaddingBottom = UD(0, 12)
-					rp.PaddingLeft = UD(0, 16)
+					rp.PaddingLeft = UD(0, 40)
 					rp.PaddingRight = UD(0, 16)
 					local rl2 = Instance.new("UIListLayout", row)
 					rl2.SortOrder = Enum.SortOrder.LayoutOrder
@@ -2758,7 +2776,7 @@ function KazeLarge:CreateWindow(cfg)
 						cp.PaddingLeft = UD(0, 10)
 						cp.PaddingRight = UD(0, 10)
 						local ct = Instance.new("TextLabel")
-						ct.Size = UDim2.new(0, 0, 1, 0)
+						ct.Size = U2(0, 0, 1, 0)
 						ct.AutomaticSize = Enum.AutomaticSize.X
 						ct.BackgroundTransparency = 1
 						ct.Font = Enum.Font.GothamBold
@@ -2899,8 +2917,8 @@ function KazeLarge:CreateWindow(cfg)
 					a.OnChanged = function(_, fn) cb = ChainCallback(cb, fn) end
 					RegFlag(kCfg.Flag, function() return KeyName(key) end, function(v) a:SetValue(v) end)
 					return FinishElement(a, kCfg.Flag, row, function()
-						if captureConn then captureConn:Disconnect() end
-						if bindConn then bindConn:Disconnect() end
+						if captureConn then captureConn:Disconnect() captureConn = nil end
+						if bindConn then bindConn:Disconnect() bindConn = nil end
 					end)
 				end
 
@@ -3170,7 +3188,7 @@ function KazeLarge:CreateWindow(cfg)
 					local rp = Instance.new("UIPadding", row)
 					rp.PaddingTop = UD(0, 10)
 					rp.PaddingBottom = UD(0, 10)
-					rp.PaddingLeft = UD(0, 16)
+					rp.PaddingLeft = UD(0, 40)
 					rp.PaddingRight = UD(0, 16)
 					local rowList = Instance.new("UIListLayout", row)
 					rowList.SortOrder = Enum.SortOrder.LayoutOrder
@@ -3457,6 +3475,7 @@ function KazeLarge:CreateWindow(cfg)
 				groupApi.Frame = card
 				groupApi.Entries = entries
 
+				--================ SectionUI (nested, starts closed) ===============
 				function groupApi:SectionUI(sCfg)
 					sCfg = sCfg or {}
 					local sTitle = tostring(sCfg.Title or "Section")
@@ -3736,6 +3755,7 @@ function KazeLarge:CreateWindow(cfg)
 		}
 	end
 
+	--========================= TELEMETRY / REFIT ==============================
 	task.spawn(function()
 		while outer.Parent do
 			pcall(function()
@@ -3767,7 +3787,6 @@ function KazeLarge:CreateWindow(cfg)
 	end
 	Rewire()
 	cameraConn = workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(Rewire)
-
 	return winApi
 end
 
