@@ -1,8 +1,9 @@
 --==============================================================================
--- KAZE•UI LARGE  v6.17.1  "EXIT DIALOG TEXT LAYOUT FIX"
---  • Exit confirm now measures the body text and uses an even vertical rhythm
---    (icon→title→body→buttons) with centered wrapping; dialog auto-sizes.
---  • GetFlag fixed (false no longer returns nil).
+-- KAZE•UI LARGE  v6.17.1  (FIXED)
+--  • Open button: KazeSmall style (raw pixels, icon fills tile, accent stroke)
+--  • Exit dialog: measured text layout, no overlap
+--  • GetFlag: false values no longer swallowed
+--  • All syntax errors fixed
 --==============================================================================
 
 local Players = game:GetService("Players")
@@ -152,7 +153,7 @@ local function MeasureText(txt, size, font, maxW)
 	return ok and sz or Vector2.new(maxW, size)
 end
 
---============================ PALETTE / TWEENS ================================
+--============================ PALETTE =========================================
 local C = {
 	Window = Color3.fromRGB(10, 12, 19),
 	Card = Color3.fromRGB(13, 16, 25),
@@ -275,7 +276,8 @@ function KazeLarge:SetAccent(col)
 	for _, fn in ipairs(self._AccentSetters) do pcall(fn, col) end
 end
 function KazeLarge:GetAccent() return self.Accent end
--- FIXED: false values no longer swallowed by `or nil`
+
+-- FIXED: GetFlag no longer swallows `false`
 function KazeLarge:GetFlag(flag)
 	local entry = self.Flags[tostring(flag or "")]
 	if entry and entry.Get then
@@ -807,29 +809,34 @@ function KazeLarge:CreateWindow(cfg)
 	pagesHolder.ClipsDescendants = true
 	pagesHolder.Parent = content
 
-	--========================= OPEN BUTTON (KazeSmall style) ==================
+	--========================= OPEN BUTTON (KazeSmall style, FIXED) ==========
 	local obCfg = type(cfg.OpenButton) == "table" and cfg.OpenButton or {}
 	local requestedOpenSize = obCfg.Size
-	local openW, openH = 54, 54
+	local openW, openH = 60, 60
 	if typeof(requestedOpenSize) == "UDim2" then
 		if requestedOpenSize.X.Offset > 0 then openW = requestedOpenSize.X.Offset end
 		if requestedOpenSize.Y.Offset > 0 then openH = requestedOpenSize.Y.Offset end
 	elseif type(requestedOpenSize) == "number" then
 		openW, openH = requestedOpenSize, requestedOpenSize
 	end
-	local miniW, miniH = N(math.clamp(openW, 28, 128)), N(math.clamp(openH, 28, 128))
+	-- RAW pixels (no N() scaling) — 60 stays 60 on every device
+	local miniW = math.clamp(openW, 28, 160)
+	local miniH = math.clamp(openH, 28, 160)
 	local openButtonHidable = obCfg.Hidable == true
 	local openButtonShape = tostring(obCfg.Shape or "Circle"):lower()
+
 	local miniBtn = Instance.new("TextButton")
 	miniBtn.Name = "KazeOpenButton"
 	miniBtn.Size = UDim2.fromOffset(miniW, miniH)
-	miniBtn.Position = U2(0, 16, 0, TOP_SAFE + 12)
+	miniBtn.Position = UDim2.fromOffset(24, TOP_SAFE + 12)
 	miniBtn.BackgroundTransparency = 1
 	miniBtn.Text = ""
 	miniBtn.AutoButtonColor = false
 	miniBtn.Visible = not openButtonHidable
 	miniBtn.ZIndex = 999
 	miniBtn.Parent = OpenButtonGui
+
+	-- Icon fills the whole tile (like KazeSmall)
 	local miniIcon = Instance.new("ImageLabel")
 	miniIcon.Size = UDim2.fromScale(1, 1)
 	miniIcon.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -842,22 +849,24 @@ function KazeLarge:CreateWindow(cfg)
 	miniIcon.ImageColor3 = C.Text
 	miniIcon.ZIndex = 1000
 	miniIcon.Parent = miniBtn
+
 	local miniIconCorner = Instance.new("UICorner", miniIcon)
 	local miniStroke = Instance.new("UIStroke", miniIcon)
-	miniStroke.Thickness = TH(2)
+	miniStroke.Thickness = 2
 	miniStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	miniStroke.Color = accent
 	table.insert(accentCallbacks, function(c) if typeof(c) == "Color3" then miniStroke.Color = c end end)
+
 	local function applyOpenButtonShape()
 		if openButtonShape == "square" then
 			local side = math.min(miniW, miniH)
-			local r = math.max(N(8), math.floor(side * 0.22))
-			miniIconCorner.CornerRadius = UDim.new(0, r)
+			miniIconCorner.CornerRadius = UDim.new(0, math.max(8, math.floor(side * 0.22)))
 		else
 			miniIconCorner.CornerRadius = UDim.new(1, 0)
 		end
 	end
 	applyOpenButtonShape()
+
 	local function setOpenButtonSize(size)
 		local w, h
 		if typeof(size) == "UDim2" then
@@ -868,7 +877,8 @@ function KazeLarge:CreateWindow(cfg)
 			return false
 		end
 		if w <= 0 or h <= 0 then return false end
-		miniW, miniH = N(math.clamp(w, 28, 128)), N(math.clamp(h, 28, 128))
+		miniW = math.clamp(w, 28, 160)
+		miniH = math.clamp(h, 28, 160)
 		miniBtn.Size = UDim2.fromOffset(miniW, miniH)
 		applyOpenButtonShape()
 		return true
@@ -943,7 +953,7 @@ function KazeLarge:CreateWindow(cfg)
 		NotifGui:Destroy()
 	end
 
-	--========================= RED EXIT CONFIRM (FIXED TEXT LAYOUT) ==========
+	--========================= RED EXIT CONFIRM (FIXED LAYOUT) ================
 	local InteractionBlocker = Instance.new("TextButton")
 	InteractionBlocker.Size = UDim2.fromScale(1, 1)
 	InteractionBlocker.BackgroundColor3 = Color3.new(0, 0, 0)
@@ -965,7 +975,7 @@ function KazeLarge:CreateWindow(cfg)
 		InteractionBlocker.Visible = true
 		TweenService:Create(InteractionBlocker, T_FAST, { BackgroundTransparency = 0.65 }):Play()
 
-		-- measured vertical rhythm: icon -> title -> body -> buttons
+		-- Measured vertical rhythm
 		local dlgW = N(340)
 		local sidePad = N(28)
 		local textW = dlgW - sidePad * 2
@@ -1049,14 +1059,13 @@ function KazeLarge:CreateWindow(cfg)
 		brl.SortOrder = Enum.SortOrder.LayoutOrder
 		brl.Padding = UD(0, 12)
 
+		-- Cancel button (ghost style)
 		local cancelBtn = Instance.new("TextButton", btnRow)
-		cancelBtn.Size = U2(0, 120, 0, btnH)
+		cancelBtn.Size = U2(0, 100, 0, btnH)
 		cancelBtn.BackgroundColor3 = C.CardHi
+		cancelBtn.BackgroundTransparency = 0.5
 		cancelBtn.BorderSizePixel = 0
-		cancelBtn.Text = "Cancel"
-		cancelBtn.Font = Enum.Font.GothamBold
-		cancelBtn.TextSize = TS(12)
-		cancelBtn.TextColor3 = C.Text
+		cancelBtn.Text = ""
 		cancelBtn.AutoButtonColor = false
 		cancelBtn.LayoutOrder = 1
 		cancelBtn.ZIndex = 103
@@ -1064,31 +1073,67 @@ function KazeLarge:CreateWindow(cfg)
 		local cSt2 = Instance.new("UIStroke", cancelBtn)
 		cSt2.Thickness = TH(1)
 		cSt2.Color = C.Line
+		cSt2.Transparency = 0.3
+		local cancelLabel = Instance.new("TextLabel", cancelBtn)
+		cancelLabel.Size = UDim2.fromScale(1, 1)
+		cancelLabel.BackgroundTransparency = 1
+		cancelLabel.Font = Enum.Font.GothamBold
+		cancelLabel.TextSize = TS(12)
+		cancelLabel.TextColor3 = C.Text
+		cancelLabel.Text = "Cancel"
+		cancelLabel.ZIndex = 104
 
+		-- Exit button (solid red)
 		local confirmBtn = Instance.new("TextButton", btnRow)
-		confirmBtn.Size = U2(0, 120, 0, btnH)
+		confirmBtn.Size = U2(0, 100, 0, btnH)
 		confirmBtn.BackgroundColor3 = C.Red
 		confirmBtn.BorderSizePixel = 0
-		confirmBtn.Text = "Exit"
-		confirmBtn.Font = Enum.Font.GothamBold
-		confirmBtn.TextSize = TS(12)
-		confirmBtn.TextColor3 = Color3.new(1, 1, 1)
+		confirmBtn.Text = ""
 		confirmBtn.AutoButtonColor = false
 		confirmBtn.LayoutOrder = 2
 		confirmBtn.ZIndex = 103
 		Instance.new("UICorner", confirmBtn).CornerRadius = UD(0, 10)
+		local confirmLabel = Instance.new("TextLabel", confirmBtn)
+		confirmLabel.Size = UDim2.fromScale(1, 1)
+		confirmLabel.BackgroundTransparency = 1
+		confirmLabel.Font = Enum.Font.GothamBold
+		confirmLabel.TextSize = TS(12)
+		confirmLabel.TextColor3 = Color3.new(1, 1, 1)
+		confirmLabel.Text = "Exit"
+		confirmLabel.ZIndex = 104
+
+		-- Press animations
+		local cancelScale = Instance.new("UIScale", cancelBtn)
+		cancelScale.Scale = 1
+		local confirmScale = Instance.new("UIScale", confirmBtn)
+		confirmScale.Scale = 1
 
 		cancelBtn.MouseEnter:Connect(function()
-			TweenService:Create(cancelBtn, T_FAST, { BackgroundColor3 = C.Line }):Play()
+			TweenService:Create(cancelBtn, T_FAST, { BackgroundTransparency = 0.2 }):Play()
+			TweenService:Create(cSt2, T_FAST, { Transparency = 0, Color = C.Muted }):Play()
 		end)
 		cancelBtn.MouseLeave:Connect(function()
-			TweenService:Create(cancelBtn, T_FAST, { BackgroundColor3 = C.CardHi }):Play()
+			TweenService:Create(cancelBtn, T_FAST, { BackgroundTransparency = 0.5 }):Play()
+			TweenService:Create(cSt2, T_FAST, { Transparency = 0.3, Color = C.Line }):Play()
 		end)
+		cancelBtn.MouseButton1Down:Connect(function()
+			TweenService:Create(cancelScale, T_FAST, { Scale = 0.95 }):Play()
+		end)
+		cancelBtn.MouseButton1Up:Connect(function()
+			TweenService:Create(cancelScale, T_SPRING, { Scale = 1 }):Play()
+		end)
+
 		confirmBtn.MouseEnter:Connect(function()
 			TweenService:Create(confirmBtn, T_FAST, { BackgroundColor3 = Color3.fromRGB(252, 105, 105) }):Play()
 		end)
 		confirmBtn.MouseLeave:Connect(function()
 			TweenService:Create(confirmBtn, T_FAST, { BackgroundColor3 = C.Red }):Play()
+		end)
+		confirmBtn.MouseButton1Down:Connect(function()
+			TweenService:Create(confirmScale, T_FAST, { Scale = 0.95 }):Play()
+		end)
+		confirmBtn.MouseButton1Up:Connect(function()
+			TweenService:Create(confirmScale, T_SPRING, { Scale = 1 }):Play()
 		end)
 
 		TweenService:Create(dlg, T_SPRING, { Position = UDim2.fromScale(0.5, 0.5) }):Play()
@@ -1111,6 +1156,7 @@ function KazeLarge:CreateWindow(cfg)
 	end
 	if showExitButton then bRed.MouseButton1Click:Connect(ShowCloseConfirm) end
 
+	-- window drag
 	do
 		local dragging, dragStart, startPos = false, nil, nil
 		local moveConn, endConn
@@ -1147,6 +1193,7 @@ function KazeLarge:CreateWindow(cfg)
 		topBar.Destroying:Connect(stop)
 	end
 
+	-- orb drag
 	do
 		local dragInput, dragStart, startPos, moved = nil, nil, nil, false
 		local moveConn, endConn
@@ -1189,7 +1236,7 @@ function KazeLarge:CreateWindow(cfg)
 		miniBtn.Destroying:Connect(stop)
 	end
 
-	--========================= RESIZE HANDLE ==================================
+	-- resize handle
 	local resizeHandle = Instance.new("ImageLabel")
 	resizeHandle.Size = U2(0, 22, 0, 22)
 	resizeHandle.Position = U2(1, -20, 1, -20)
@@ -1246,7 +1293,7 @@ function KazeLarge:CreateWindow(cfg)
 		resizeHandle.Destroying:Connect(stopResize)
 	end
 
-	--========================= TABS / COLUMNS =================================
+	-- tabs
 	local tabs = {}
 	local activeTab = nil
 	local function paintTab(t, on)
@@ -1573,10 +1620,7 @@ function KazeLarge:CreateWindow(cfg)
 					fill.Parent = track
 					Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
 					table.insert(accentCallbacks, function(c)
-						if typeof(c) == "Color3" then
-							valLbl.TextColor3 = c
-							fill.BackgroundColor3 = c
-						end
+						if typeof(c) == "Color3" then valLbl.TextColor3 = c fill.BackgroundColor3 = c end
 					end)
 					local knob = Instance.new("Frame")
 					knob.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -3360,9 +3404,6 @@ function KazeLarge:CreateWindow(cfg)
 				return api
 			end
 
-			--==============================================================
-			-- GROUP (collapsible card, starts open)
-			--==============================================================
 			local function makeGroup(gCfg)
 				gCfg = gCfg or {}
 				local card = Instance.new("Frame")
@@ -3532,9 +3573,6 @@ function KazeLarge:CreateWindow(cfg)
 				groupApi.Frame = card
 				groupApi.Entries = entries
 
-				--==========================================================
-				-- SECTIONUI (nested collapsible section, starts closed)
-				--==========================================================
 				function groupApi:SectionUI(sCfg)
 					sCfg = sCfg or {}
 					local sTitle = tostring(sCfg.Title or "Section")
@@ -3601,6 +3639,7 @@ function KazeLarge:CreateWindow(cfg)
 					sTitleLab.TextXAlignment = Enum.TextXAlignment.Left
 					sTitleLab.TextYAlignment = Enum.TextYAlignment.Center
 					sTitleLab.TextWrapped = true
+					sTitleLab.TextTruncate = Enum.TextTruncate.None
 					sTitleLab.TextColor3 = C.Text
 					sTitleLab.Parent = sHeader
 					if sDesc then
@@ -3615,6 +3654,7 @@ function KazeLarge:CreateWindow(cfg)
 						dLab.TextXAlignment = Enum.TextXAlignment.Left
 						dLab.TextYAlignment = Enum.TextYAlignment.Center
 						dLab.TextWrapped = true
+						dLab.TextTruncate = Enum.TextTruncate.None
 						dLab.TextColor3 = C.Muted
 						dLab.Parent = sHeader
 					end
@@ -3754,6 +3794,7 @@ function KazeLarge:CreateWindow(cfg)
 					secApi.Destroy = ElementDestroy
 					return secApi
 				end
+
 				groupApi.SetVisible = ElementSetVisible
 				groupApi.Destroy = ElementDestroy
 				groupApi.SetOpen = function(_, v, instant) setOpen(v, instant) end
@@ -3761,6 +3802,7 @@ function KazeLarge:CreateWindow(cfg)
 				groupApi.IsOpen = function(_) return isOpen end
 				return groupApi
 			end
+
 			function colApi:Group(gCfg)
 				currentGroup = makeGroup(gCfg)
 				return currentGroup
@@ -3790,6 +3832,7 @@ function KazeLarge:CreateWindow(cfg)
 			colApi.Frame = colFrame
 			return colApi
 		end
+
 		local leftCol = makeColumn(tCfg.LeftTitle or (tTitle .. " · Left"))
 		local rightCol = makeColumn(tCfg.RightTitle or (tTitle .. " · Right"))
 		btn.MouseButton1Click:Connect(function() selectTab(tabObj) end)
@@ -3811,7 +3854,6 @@ function KazeLarge:CreateWindow(cfg)
 		}
 	end
 
-	--========================= TELEMETRY / REFIT ==============================
 	task.spawn(function()
 		while outer.Parent do
 			pcall(function()
