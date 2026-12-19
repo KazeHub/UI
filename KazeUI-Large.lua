@@ -4,8 +4,30 @@ local UIS = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
 local TextService = game:GetService("TextService")
 local StatsService = game:GetService("Stats")
+local ContentProvider = game:GetService("ContentProvider")
 
 local LP = Players.LocalPlayer
+
+local function Rnd(len)
+	local s = ""
+	for _ = 1, (len or 10) do
+		s = s .. string.char(math.random(97, 122))
+	end
+	return s
+end
+
+local function ToAssetId(id)
+	if id == nil then return "" end
+	if typeof(id) == "number" then
+		return id > 0 and ("rbxassetid://" .. tostring(math.floor(id))) or ""
+	end
+	local s = tostring(id):gsub("^%s+", ""):gsub("%s+$", "")
+	if s == "" or s == "0" then return "" end
+	if s:match("^%d+$") then
+		return "rbxassetid://" .. s
+	end
+	return s
+end
 
 local parent
 do
@@ -22,7 +44,7 @@ end
 
 local function makeGui(name, order, targetParent)
 	local sg = Instance.new("ScreenGui")
-	sg.Name = name
+	sg.Name = name .. "_" .. Rnd(6)
 	sg.ResetOnSpawn = false
 	sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	sg.DisplayOrder = order
@@ -98,18 +120,13 @@ local function FormatImage(id)
 		return id > 0 and ("rbxassetid://" .. tostring(math.floor(id))) or ""
 	end
 	id = tostring(id):gsub("^%s+", ""):gsub("%s+$", "")
-	if id == "" then return "" end
+	if id == "" or id == "0" then return "" end
 	local cached = FormatCache[id]
 	if cached ~= nil then return cached end
 	local out = ""
 	local mapped = IconsMap[string.lower(id)]
 	if mapped then
-		if string.find(mapped, "rbxassetid://", 1, true) or string.find(mapped, "rbxthumb://", 1, true) or string.find(mapped, "http", 1, true) then
-			out = mapped
-		else
-			local digits = string.gsub(mapped, "%D", "")
-			if digits ~= "" then out = "rbxassetid://" .. digits end
-		end
+		out = ToAssetId(mapped)
 	elseif string.find(id, "rbxassetid://", 1, true) or string.find(id, "rbxthumb://", 1, true) then
 		out = id
 	else
@@ -122,9 +139,6 @@ end
 local function ResolveIcon(id)
 	local r = FormatImage(id)
 	return r ~= "" and r or FALLBACK_ICON
-end
-local function AvatarThumb(userId)
-	return "rbxthumb://type=AvatarHeadShot&id=" .. tostring(userId) .. "&w=48&h=48"
 end
 
 local DESIGN_W, DESIGN_H = 960, 620
@@ -157,7 +171,6 @@ local C = {
 	Muted = Color3.fromRGB(152, 160, 182),
 	Dim = Color3.fromRGB(104, 112, 134),
 	Blue = Color3.fromRGB(59, 130, 246),
-	BlueHi = Color3.fromRGB(96, 165, 250),
 	Purple = Color3.fromRGB(139, 92, 246),
 	Magenta = Color3.fromRGB(217, 70, 239),
 	Cyan = Color3.fromRGB(34, 211, 238),
@@ -348,7 +361,7 @@ function KazeLarge:Notify(cfg)
 	end
 	local close = Instance.new("ImageButton")
 	close.Size = U2(0, 18, 0, 18)
-	close.Position = U2(1, -12, 0, 12)
+	close.Position = UDim2.new(1, -12, 0, 12)
 	close.AnchorPoint = Vector2.new(1, 0)
 	close.BackgroundTransparency = 1
 	close.Image = CLOSE_ICON
@@ -509,13 +522,13 @@ local function ParseOpenButtonSize(obCfg)
 	elseif typeof(s) == "Vector2" then
 		return math.max(36, math.floor(s.X + 0.5)), math.max(36, math.floor(s.Y + 0.5))
 	elseif type(s) == "table" then
-		local w = tonumber(s[1] or s.W or s.Width or s.X) or 46
+		local w = tonumber(s[1] or s.W or s.Width or s.X) or 44
 		local h = tonumber(s[2] or s.H or s.Height or s.Y) or w
 		return math.max(36, math.floor(w + 0.5)), math.max(36, math.floor(h + 0.5))
 	elseif type(s) == "number" then
 		return math.max(36, math.floor(s + 0.5)), math.max(36, math.floor(s + 0.5))
 	end
-	return 118, 40
+	return 44, 44
 end
 
 function KazeLarge:CreateWindow(cfg)
@@ -530,11 +543,11 @@ function KazeLarge:CreateWindow(cfg)
 
 	local MARGIN = N(12)
 	local TOP_SAFE = N(66)
-	local TOP_H = N(54)
-	local SIDEBAR = N(200)
+	local TOP_H = N(52)
+	local SIDEBAR = N(204)
 	local PAD = N(16)
-	local SEARCH_H = N(44)
-	local DOT = N(24)
+	local SEARCH_H = N(42)
+	local DOT = N(14)
 	local COL_GAP = N(14)
 
 	local normalW, normalH = N(DESIGN_W), N(DESIGN_H)
@@ -584,10 +597,10 @@ function KazeLarge:CreateWindow(cfg)
 		for _, fn in ipairs(relayoutFns) do pcall(fn) end
 	end
 	local function clampPosition(x, y, w, h, vp)
-		local minX = math.min(0, vp.X - w)
-		local maxX = math.max(0, vp.X - w)
-		local minY = math.min(TOP_SAFE, vp.Y - h)
-		local maxY = math.max(TOP_SAFE, vp.Y - h)
+		local minX = math.min(MARGIN, vp.X - w - MARGIN)
+		local maxX = math.max(MARGIN, vp.X - w - MARGIN)
+		local minY = math.min(TOP_SAFE, vp.Y - h - MARGIN)
+		local maxY = math.max(TOP_SAFE, vp.Y - h - MARGIN)
 		return math.clamp(x, minX, maxX), math.clamp(y, minY, maxY)
 	end
 	local function computeGeometry()
@@ -630,7 +643,7 @@ function KazeLarge:CreateWindow(cfg)
 	local leftCluster = Instance.new("Frame")
 	leftCluster.AnchorPoint = Vector2.new(0, 0.5)
 	leftCluster.Position = U2(0, 18, 0.5, 0)
-	leftCluster.Size = U2(0, 0, 1, -8)
+	leftCluster.Size = U2(0, 0, 1, 0)
 	leftCluster.AutomaticSize = Enum.AutomaticSize.X
 	leftCluster.BackgroundTransparency = 1
 	leftCluster.Parent = topBar
@@ -638,13 +651,13 @@ function KazeLarge:CreateWindow(cfg)
 	ll.FillDirection = Enum.FillDirection.Horizontal
 	ll.VerticalAlignment = Enum.VerticalAlignment.Center
 	ll.SortOrder = Enum.SortOrder.LayoutOrder
-	ll.Padding = UD(0, 10)
+	ll.Padding = UD(0, 8)
 	local brand = Instance.new("TextLabel")
 	brand.Size = U2(0, 0, 1, 0)
 	brand.AutomaticSize = Enum.AutomaticSize.X
 	brand.BackgroundTransparency = 1
 	brand.Font = Enum.Font.GothamBlack
-	brand.TextSize = TS(17)
+	brand.TextSize = TS(16)
 	brand.RichText = true
 	brand.TextXAlignment = Enum.TextXAlignment.Left
 	brand.TextYAlignment = Enum.TextYAlignment.Center
@@ -666,7 +679,7 @@ function KazeLarge:CreateWindow(cfg)
 	ver.AutomaticSize = Enum.AutomaticSize.X
 	ver.BackgroundTransparency = 1
 	ver.Font = Enum.Font.GothamMedium
-	ver.TextSize = TS(13)
+	ver.TextSize = TS(12)
 	ver.TextXAlignment = Enum.TextXAlignment.Left
 	ver.TextYAlignment = Enum.TextYAlignment.Center
 	ver.TextColor3 = C.Dim
@@ -677,7 +690,7 @@ function KazeLarge:CreateWindow(cfg)
 	local rightCluster = Instance.new("Frame")
 	rightCluster.AnchorPoint = Vector2.new(1, 0.5)
 	rightCluster.Position = U2(1, -16, 0.5, 0)
-	rightCluster.Size = U2(0, 0, 1, -8)
+	rightCluster.Size = U2(0, 0, 1, 0)
 	rightCluster.AutomaticSize = Enum.AutomaticSize.X
 	rightCluster.BackgroundTransparency = 1
 	rightCluster.Parent = topBar
@@ -696,7 +709,7 @@ function KazeLarge:CreateWindow(cfg)
 		l.AutomaticSize = Enum.AutomaticSize.X
 		l.BackgroundTransparency = 1
 		l.Font = Enum.Font.GothamMedium
-		l.TextSize = TS(13)
+		l.TextSize = TS(12)
 		l.RichText = true
 		l.TextXAlignment = Enum.TextXAlignment.Right
 		l.TextYAlignment = Enum.TextYAlignment.Center
@@ -718,8 +731,8 @@ function KazeLarge:CreateWindow(cfg)
 		b.LayoutOrder = order
 		b.Parent = rightCluster
 		Instance.new("UICorner", b).CornerRadius = UDim.new(1, 0)
-		b.MouseEnter:Connect(function() TweenService:Create(b, T_FAST, { BackgroundColor3 = hoverColor, Size = U2(0, DOT + 3, 0, DOT + 3) }):Play() end)
-		b.MouseLeave:Connect(function() TweenService:Create(b, T_FAST, { BackgroundColor3 = color, Size = U2(0, DOT, 0, DOT) }):Play() end)
+		b.MouseEnter:Connect(function() TweenService:Create(b, T_FAST, { BackgroundColor3 = hoverColor }):Play() end)
+		b.MouseLeave:Connect(function() TweenService:Create(b, T_FAST, { BackgroundColor3 = color }):Play() end)
 		return b
 	end
 	local bGreen = trafficDot(3, C.Green, Color3.fromRGB(134, 239, 172))
@@ -805,75 +818,87 @@ function KazeLarge:CreateWindow(cfg)
 	pagesHolder.ClipsDescendants = true
 	pagesHolder.Parent = content
 
-	-- Small-UI style floating Open Pill/Badge
+	-- KazeUI-Small style floating OpenButton (Circle / Square icon + fallback initial)
 	local obCfg = type(cfg.OpenButton) == "table" and cfg.OpenButton or {}
 	local obScale = tonumber(obCfg.Scale) or 1
+	local openBtnHidable = (obCfg.Hidable == true)
+	local openBtnShape = tostring(obCfg.Shape or "Circle"):lower()
+	local openBtnFill = (obCfg.FullBleed ~= false)
+	local openBtnText = tostring(obCfg.Text or string.upper(string.sub(titleStr, 1, 1)))
 	local baseW, baseH = ParseOpenButtonSize(obCfg)
 	local miniW, miniH = N(baseW * obScale), N(baseH * obScale)
-	local miniBtn = Instance.new("TextButton")
-	miniBtn.Name = "KazeOpenButton"
-	miniBtn.Size = UDim2.fromOffset(miniW, miniH)
-	miniBtn.Position = U2(0, 16, 0, TOP_SAFE + 10)
-	miniBtn.BackgroundColor3 = Color3.fromRGB(16, 20, 32)
-	miniBtn.BackgroundTransparency = 0.08
-	miniBtn.BorderSizePixel = 0
-	miniBtn.Text = ""
-	miniBtn.AutoButtonColor = false
-	miniBtn.Visible = true
-	miniBtn.ZIndex = 999
-	miniBtn.Parent = OpenButtonGui
-	local miniCorner = Instance.new("UICorner", miniBtn)
-	miniCorner.CornerRadius = UDim.new(1, 0)
-	local miniStroke = Instance.new("UIStroke", miniBtn)
-	miniStroke.Thickness = TH(1.4)
-	miniStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	miniStroke.Color = accent
-	miniStroke.Transparency = 0.25
-	registerAccent(function(c) if typeof(c) == "Color3" then miniStroke.Color = c end end)
-	local miniDot = Instance.new("Frame")
-	miniDot.AnchorPoint = Vector2.new(0, 0.5)
-	miniDot.Position = U2(0, 11, 0.5, 0)
-	miniDot.Size = U2(0, 7, 0, 7)
-	miniDot.BackgroundColor3 = accent
-	miniDot.BorderSizePixel = 0
-	miniDot.ZIndex = 1000
-	miniDot.Parent = miniBtn
-	Instance.new("UICorner", miniDot).CornerRadius = UDim.new(1, 0)
-	registerAccent(function(c) if typeof(c) == "Color3" then miniDot.BackgroundColor3 = c end end)
-	local miniIcon = Instance.new("ImageLabel")
-	miniIcon.AnchorPoint = Vector2.new(0, 0.5)
-	miniIcon.Position = U2(0, 23, 0.5, 0)
-	miniIcon.Size = U2(0, 18, 0, 18)
-	miniIcon.BackgroundTransparency = 1
-	miniIcon.ScaleType = Enum.ScaleType.Fit
-	miniIcon.Image = ResolveIcon(obCfg.Icon or cfg.Icon or "sparkles")
-	miniIcon.ImageColor3 = C.Text
-	miniIcon.ZIndex = 1000
-	miniIcon.Parent = miniBtn
-	local miniText = Instance.new("TextLabel")
-	miniText.AnchorPoint = Vector2.new(0, 0.5)
-	miniText.Position = U2(0, 46, 0.5, 0)
-	miniText.Size = UDim2.new(1, -N(54), 1, 0)
-	miniText.BackgroundTransparency = 1
-	miniText.Font = Enum.Font.GothamBold
-	miniText.TextSize = TS(12)
-	miniText.TextXAlignment = Enum.TextXAlignment.Left
-	miniText.TextColor3 = C.Text
-	miniText.Text = tostring(obCfg.Label or "Kaze UI")
-	miniText.ZIndex = 1000
-	miniText.Parent = miniBtn
+
+	local openBtn = Instance.new("TextButton")
+	openBtn.Name = "OpenButton"
+	openBtn.Size = UDim2.fromOffset(miniW, miniH)
+	openBtn.Position = obCfg.Position or U2(0, 24, 0, 86)
+	openBtn.BackgroundColor3 = Color3.fromRGB(14, 14, 18)
+	openBtn.BorderSizePixel = 0
+	openBtn.Text = ""
+	openBtn.AutoButtonColor = false
+	openBtn.ClipsDescendants = true
+	openBtn.ZIndex = 999
+	openBtn.Visible = not openBtnHidable
+	openBtn.Parent = OpenButtonGui
+
+	local openCorner = Instance.new("UICorner", openBtn)
+	openCorner.CornerRadius = (openBtnShape == "square") and UD(0, 10) or UDim.new(1, 0)
+
+	local openStroke = Instance.new("UIStroke", openBtn)
+	openStroke.Thickness = TH(1.5)
+	openStroke.Color = accent
+	openStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	registerAccent(function(c) if typeof(c) == "Color3" then openStroke.Color = c end end)
+
+	local openImg = Instance.new("ImageLabel")
+	openImg.Name = "OpenIcon"
+	openImg.AnchorPoint = Vector2.new(0.5, 0.5)
+	openImg.Position = UDim2.fromScale(0.5, 0.5)
+	openImg.Size = openBtnFill and UDim2.fromScale(1, 1) or UDim2.new(0.68, 0, 0.68, 0)
+	openImg.BackgroundTransparency = 1
+	openImg.ScaleType = openBtnFill and Enum.ScaleType.Crop or Enum.ScaleType.Fit
+	openImg.ImageColor3 = Color3.new(1, 1, 1)
+	openImg.Visible = false
+	openImg.Parent = openBtn
+	Instance.new("UICorner", openImg).CornerRadius = openCorner.CornerRadius
+
+	local openLbl = Instance.new("TextLabel")
+	openLbl.Name = "OpenLabel"
+	openLbl.Size = UDim2.fromScale(1, 1)
+	openLbl.BackgroundTransparency = 1
+	openLbl.Font = Enum.Font.GothamBlack
+	openLbl.TextSize = TS(14)
+	openLbl.TextColor3 = Color3.new(1, 1, 1)
+	openLbl.Text = openBtnText
+	openLbl.Visible = true
+	openLbl.Parent = openBtn
+
+	local function applyOpenIcon(asset)
+		local resolved = FormatImage(asset)
+		if resolved ~= "" then
+			openImg.Image = resolved
+			openImg.Visible = true
+			openLbl.Visible = false
+			pcall(function() ContentProvider:PreloadAsync({ openImg }) end)
+		else
+			openImg.Image = ""
+			openImg.Visible = false
+			openLbl.Visible = true
+		end
+	end
+	if obCfg.Icon ~= nil then applyOpenIcon(obCfg.Icon) end
 
 	local function setOpenButtonSize(w, h)
-		baseW = math.max(40, tonumber(w) or baseW)
-		baseH = math.max(32, (h ~= nil and tonumber(h)) or baseH)
-		miniW = math.clamp(N(baseW * obScale), N(40), N(220))
-		miniH = math.clamp(N(baseH * obScale), N(32), N(84))
-		miniBtn.Size = UDim2.fromOffset(miniW, miniH)
-		miniCorner.CornerRadius = UDim.new(1, 0)
+		baseW = math.max(36, tonumber(w) or baseW)
+		baseH = math.max(36, (h ~= nil and tonumber(h)) or baseH)
+		miniW = math.clamp(N(baseW * obScale), N(36), N(96))
+		miniH = math.clamp(N(baseH * obScale), N(36), N(96))
+		openBtn.Size = UDim2.fromOffset(miniW, miniH)
+		openCorner.CornerRadius = (openBtnShape == "square") and UD(0, 10) or UDim.new(1, 0)
 		local vp = Viewport()
-		local nx = math.clamp(miniBtn.Position.X.Offset, MARGIN, math.max(MARGIN, vp.X - miniW - MARGIN))
-		local ny = math.clamp(miniBtn.Position.Y.Offset, TOP_SAFE, math.max(TOP_SAFE, vp.Y - miniH - MARGIN))
-		miniBtn.Position = UDim2.fromOffset(nx, ny)
+		local nx = math.clamp(openBtn.Position.X.Offset, MARGIN, math.max(MARGIN, vp.X - miniW - MARGIN))
+		local ny = math.clamp(openBtn.Position.Y.Offset, TOP_SAFE, math.max(TOP_SAFE, vp.Y - miniH - MARGIN))
+		openBtn.Position = UDim2.fromOffset(nx, ny)
 	end
 	setOpenButtonSize(baseW, baseH)
 
@@ -896,13 +921,19 @@ function KazeLarge:CreateWindow(cfg)
 			hideDelayThread = nil
 			if minimized then outer.Visible = false end
 		end)
+		if openBtnHidable then
+			openBtn.Visible = true
+			openBtn.Size = UDim2.fromOffset(0, 0)
+			TweenService:Create(openBtn, T_SPRING, { Size = UDim2.fromOffset(miniW, miniH) }):Play()
+		end
 	end
 	local function restoreWindow(animate)
 		if animate == nil then animate = true end
-		if not minimized then return end
+		if not minimized and outer.Visible then return end
 		minimized = false
 		cancelHideThread()
 		outer.Visible = true
+		if openBtnHidable then openBtn.Visible = false end
 		local w, h, x, y = computeGeometry()
 		outer.Size = UDim2.fromOffset(w, TOP_H)
 		outer.Position = UDim2.fromOffset(x, y + math.floor((h - TOP_H) / 2))
@@ -1075,12 +1106,12 @@ function KazeLarge:CreateWindow(cfg)
 			if moveConn then moveConn:Disconnect() moveConn = nil end
 			if endConn then endConn:Disconnect() endConn = nil end
 		end
-		miniBtn.InputBegan:Connect(function(input)
+		openBtn.InputBegan:Connect(function(input)
 			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 				stop()
 				dragInput = input
 				dragStart = input.Position
-				startPos = miniBtn.Position
+				startPos = openBtn.Position
 				moved = false
 				moveConn = UIS.InputChanged:Connect(function(ch)
 					if dragInput and ch == dragInput then
@@ -1090,24 +1121,28 @@ function KazeLarge:CreateWindow(cfg)
 							local vp = Viewport()
 							local nx = math.clamp(math.floor(startPos.X.Offset + d.X + 0.5), MARGIN, math.max(MARGIN, vp.X - miniW - MARGIN))
 							local ny = math.clamp(math.floor(startPos.Y.Offset + d.Y + 0.5), TOP_SAFE, math.max(TOP_SAFE, vp.Y - miniH - MARGIN))
-							miniBtn.Position = UDim2.fromOffset(nx, ny)
+							openBtn.Position = UDim2.fromOffset(nx, ny)
 						end
 					end
 				end)
-				endConn = UIS.InputEnded:Connect(function(ended)
+				endConn = input.InputEnded:Connect(function(ended)
 					if dragInput and ended == dragInput then
 						local wasMoved = moved
 						stop()
 						dragInput = nil
 						if not wasMoved then
-							if minimized then restoreWindow(true) else minimizeWindow() end
+							if minimized or not outer.Visible then
+								restoreWindow(true)
+							elseif not openBtnHidable then
+								minimizeWindow()
+							end
 						end
 						task.delay(0.08, function() moved = false end)
 					end
 				end)
 			end
 		end)
-		miniBtn.Destroying:Connect(stop)
+		openBtn.Destroying:Connect(stop)
 	end
 
 	local resizeHandle = Instance.new("ImageLabel")
@@ -1181,10 +1216,12 @@ function KazeLarge:CreateWindow(cfg)
 	local winApi = {
 		ScreenGui = ScreenGui,
 		OpenButtonGui = OpenButtonGui,
+		OpenButton = openBtn,
 		Frame = outer,
 		Minimize = function() minimizeWindow() end,
 		Show = function() restoreWindow(true) end,
-		ToggleVisible = function() if minimized then restoreWindow(true) else minimizeWindow() end end,
+		ToggleVisible = function() if minimized or not outer.Visible then restoreWindow(true) else minimizeWindow() end end,
+		SetVisible = function(_, vis) if vis then restoreWindow(true) else minimizeWindow() end end,
 		SetStatus = function() end,
 		SetAccent = function(_, col) setAccent(col) end,
 		SetOpenButtonSize = function(_, w, h) setOpenButtonSize(w, h) end,
@@ -1192,7 +1229,8 @@ function KazeLarge:CreateWindow(cfg)
 			obScale = tonumber(mult) or 1
 			setOpenButtonSize(baseW, baseH)
 		end,
-		SetOpenButtonIcon = function(_, id) miniIcon.Image = ResolveIcon(id) end,
+		SetOpenButtonIcon = function(_, id) applyOpenIcon(id) end,
+		SetIcon = function(_, id) applyOpenIcon(id) end,
 		Notify = function(_, nCfg) return KazeLarge:Notify(nCfg) end,
 		SaveConfig = function(_, n) return KazeLarge:SaveConfig(n) end,
 		LoadConfig = function(_, n) return KazeLarge:LoadConfig(n) end,
@@ -1320,7 +1358,7 @@ function KazeLarge:CreateWindow(cfg)
 		searchBox:GetPropertyChangedSignal("Text"):Connect(applySearch)
 		tabObj.ApplySearch = applySearch
 
-		local function makeColumn(colTitle)
+		local function makeColumn()
 			local colFrame = Instance.new("Frame")
 			colFrame.Size = UDim2.new(0, 100, 1, 0)
 			colFrame.BackgroundTransparency = 1
@@ -1602,12 +1640,13 @@ function KazeLarge:CreateWindow(cfg)
 					pSt.Thickness = TH(1)
 					pSt.Color = C.Line
 					local titleLab = Instance.new("TextLabel")
-					titleLab.Size = UDim2.new(1, -N(52), 0, N(18))
-					titleLab.Position = U2(0, 14, 0, 8)
+					titleLab.Size = UDim2.new(1, -N(52), 1, 0)
+					titleLab.Position = U2(0, 14, 0, 0)
 					titleLab.BackgroundTransparency = 1
 					titleLab.Font = Enum.Font.GothamBold
 					titleLab.TextSize = TS(13)
 					titleLab.TextXAlignment = Enum.TextXAlignment.Left
+					titleLab.TextYAlignment = Enum.TextYAlignment.Center
 					titleLab.TextColor3 = C.Text
 					titleLab.Text = tostring(bCfg.Title or "Button")
 					titleLab.Parent = press
@@ -1672,7 +1711,7 @@ function KazeLarge:CreateWindow(cfg)
 
 				function api:Separator()
 					local row = Instance.new("Frame")
-					row.Size = U2(1, 0, 0, 6) row.BackgroundTransparency = 1 row.LayoutOrder = nextOrder() row.Parent = contentFrame
+					row.Size = UDim2.new(1, 0, 0, 6) row.BackgroundTransparency = 1 row.LayoutOrder = nextOrder() row.Parent = contentFrame
 					register(row, "")
 					return FinishElement({ Frame = row }, nil, row)
 				end
@@ -1766,7 +1805,7 @@ function KazeLarge:CreateWindow(cfg)
 				gCfg = gCfg or {}
 				local card = Instance.new("Frame")
 				card.Size = UDim2.new(1, 0, 0, 0) card.AutomaticSize = Enum.AutomaticSize.Y
-				card.BackgroundColor3 = C.Card card.ClipsDescendants = true card.Parent = scroller
+				card.BackgroundColor3 = C.Card card.ClipsDescendants = false card.Parent = scroller
 				Instance.new("UICorner", card).CornerRadius = UD(0, 14)
 				local cSt = Instance.new("UIStroke", card) cSt.Thickness = TH(1) cSt.Color = C.LineSoft
 				local cardList = Instance.new("UIListLayout", card) cardList.SortOrder = Enum.SortOrder.LayoutOrder
@@ -1798,8 +1837,8 @@ function KazeLarge:CreateWindow(cfg)
 			return colApi
 		end
 
-		local leftCol = makeColumn(tCfg.LeftTitle or (tTitle .. " · Left"))
-		local rightCol = makeColumn(tCfg.RightTitle or (tTitle .. " · Right"))
+		local leftCol = makeColumn()
+		local rightCol = makeColumn()
 		btn.MouseButton1Click:Connect(function() selectTab(tabObj) end)
 		table.insert(tabs, tabObj)
 		if #tabs == 1 then selectTab(tabObj) end
