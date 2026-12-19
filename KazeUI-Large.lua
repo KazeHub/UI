@@ -1,12 +1,11 @@
 --==============================================================================
--- KAZE•UI LARGE  v6.17.0  "OPTIMIZED / OPEN-BUTTON UPGRADE"
---  • GetFlag fixed (false no longer returns nil).
---  • Row/section titles wrap (no "..." clipping).
---  • Exit dialog disables traffic dots while open, restores on cancel.
---  • Search placeholder: "Find controls and options..."
---  • Open button = KazeSmall style: filled tile, accent stroke,
---    OpenButton = { Icon=, Size=UDim2/number, Shape="Circle"/"square", Hidable= }
---    + Window:SetOpenButtonSize(size) at runtime.
+-- KAZE•UI LARGE  v6.17.0  "OPEN BUTTON = KazeSmall STYLE"
+--  • Open button rebuilt to match KazeSmall exactly:
+--      - button itself transparent, icon fills the whole tile (fromScale 1,1)
+--      - tile background + accent stroke live on the ICON (not the button)
+--      - Size is RAW pixels (no N() shrink): 60 = 60 on every device
+--      - Shape = "Circle" | "square", Hidable = true/false
+--      - Window:SetOpenButtonSize(UDim2 | number) at runtime
 --==============================================================================
 
 local Players = game:GetService("Players")
@@ -278,8 +277,6 @@ function KazeLarge:SetAccent(col)
 	for _, fn in ipairs(self._AccentSetters) do pcall(fn, col) end
 end
 function KazeLarge:GetAccent() return self.Accent end
-
--- FIXED: GetFlag no longer swallows `false`
 function KazeLarge:GetFlag(flag)
 	local entry = self.Flags[tostring(flag or "")]
 	if entry and entry.Get then
@@ -816,49 +813,59 @@ function KazeLarge:CreateWindow(cfg)
 	local requestedOpenSize = obCfg.Size
 	local openW, openH = 54, 54
 	if typeof(requestedOpenSize) == "UDim2" then
-		openW = requestedOpenSize.X.Offset > 0 and requestedOpenSize.X.Offset or 54
-		openH = requestedOpenSize.Y.Offset > 0 and requestedOpenSize.Y.Offset or 54
+		if requestedOpenSize.X.Offset > 0 then openW = requestedOpenSize.X.Offset end
+		if requestedOpenSize.Y.Offset > 0 then openH = requestedOpenSize.Y.Offset end
 	elseif type(requestedOpenSize) == "number" then
 		openW, openH = requestedOpenSize, requestedOpenSize
 	end
-	local miniW, miniH = N(math.clamp(openW, 28, 128)), N(math.clamp(openH, 28, 128))
+	-- RAW pixels (like KazeSmall) — no N() shrink; the ScreenGui UIScale handles devices
+	local miniW = math.clamp(openW, 28, 160)
+	local miniH = math.clamp(openH, 28, 160)
 	local openButtonHidable = obCfg.Hidable == true
+	local openButtonShape = tostring(obCfg.Shape or "Circle"):lower()
+
 	local miniBtn = Instance.new("TextButton")
 	miniBtn.Name = "KazeOpenButton"
 	miniBtn.Size = UDim2.fromOffset(miniW, miniH)
-	miniBtn.Position = U2(0, 16, 0, TOP_SAFE + 12)
-	miniBtn.BackgroundColor3 = C.Card
-	miniBtn.BackgroundTransparency = 0.08
-	miniBtn.BorderSizePixel = 0
+	miniBtn.Position = UDim2.fromOffset(24, TOP_SAFE + 20)
+	miniBtn.BackgroundTransparency = 1
 	miniBtn.Text = ""
+	miniBtn.AutoButtonColor = false
 	miniBtn.Visible = not openButtonHidable
 	miniBtn.ZIndex = 999
 	miniBtn.Parent = OpenButtonGui
-	local miniCorner = Instance.new("UICorner", miniBtn)
+
+	-- the icon IS the tile: fills the button, panel bg + accent stroke on it
 	local miniIcon = Instance.new("ImageLabel")
-	local iconPx = math.max(14, math.floor(math.min(miniW, miniH) * 0.44))
-	miniIcon.Size = UDim2.fromOffset(iconPx, iconPx)
+	miniIcon.Size = UDim2.fromScale(1, 1)
 	miniIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 	miniIcon.Position = UDim2.fromScale(0.5, 0.5)
-	miniIcon.BackgroundTransparency = 1
-	miniIcon.ScaleType = Enum.ScaleType.Fit
+	miniIcon.BackgroundColor3 = C.Card
+	miniIcon.BackgroundTransparency = 0.08
+	miniIcon.BorderSizePixel = 0
 	miniIcon.Image = ResolveIcon(obCfg.Icon or cfg.Icon or "house")
 	miniIcon.ImageColor3 = C.Text
+	miniIcon.ScaleType = Enum.ScaleType.Fit
 	miniIcon.ZIndex = 1000
 	miniIcon.Parent = miniBtn
-	local miniStroke = Instance.new("UIStroke", miniBtn)
-	miniStroke.Thickness = TH(2)
+
+	local miniIconCorner = Instance.new("UICorner", miniIcon)
+	local miniStroke = Instance.new("UIStroke", miniIcon)
+	miniStroke.Thickness = 1.5
 	miniStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	miniStroke.Color = accent
 	table.insert(accentCallbacks, function(c) if typeof(c) == "Color3" then miniStroke.Color = c end end)
+
 	local function applyOpenButtonShape()
-		if tostring(obCfg.Shape or "Circle"):lower() == "square" then
-			miniCorner.CornerRadius = UDim.new(0, math.max(N(8), math.floor(math.min(miniW, miniH) * 0.22)))
+		if openButtonShape == "square" then
+			local side = math.min(miniW, miniH)
+			miniIconCorner.CornerRadius = UDim.new(0, math.max(8, math.floor(side * 0.22)))
 		else
-			miniCorner.CornerRadius = UDim.new(1, 0)
+			miniIconCorner.CornerRadius = UDim.new(1, 0)
 		end
 	end
 	applyOpenButtonShape()
+
 	local function setOpenButtonSize(size)
 		local w, h
 		if typeof(size) == "UDim2" then
@@ -869,10 +876,9 @@ function KazeLarge:CreateWindow(cfg)
 			return false
 		end
 		if w <= 0 or h <= 0 then return false end
-		miniW, miniH = N(math.clamp(w, 28, 128)), N(math.clamp(h, 28, 128))
+		miniW = math.clamp(w, 28, 160)
+		miniH = math.clamp(h, 28, 160)
 		miniBtn.Size = UDim2.fromOffset(miniW, miniH)
-		local ip = math.max(14, math.floor(math.min(miniW, miniH) * 0.44))
-		miniIcon.Size = UDim2.fromOffset(ip, ip)
 		applyOpenButtonShape()
 		return true
 	end
@@ -963,7 +969,6 @@ function KazeLarge:CreateWindow(cfg)
 	local function ShowCloseConfirm()
 		if confirmOpen then return end
 		confirmOpen = true
-		-- FIXED: traffic dots disabled while dialog is open
 		bGreen.Active = false bYellow.Active = false bRed.Active = false
 		InteractionBlocker.Visible = true
 		TweenService:Create(InteractionBlocker, T_FAST, { BackgroundTransparency = 0.65 }):Play()
@@ -990,7 +995,7 @@ function KazeLarge:CreateWindow(cfg)
 		dIcon.ScaleType = Enum.ScaleType.Fit
 		dIcon.ZIndex = 102
 		local dTitle = Instance.new("TextLabel", dlg)
-		dTitle.Size = U2(1, -40, 0, 20)
+		dTitle.Size = UDim2.new(1, -40, 0, 20)
 		dTitle.Position = U2(0, 20, 0, 44)
 		dTitle.BackgroundTransparency = 1
 		dTitle.Text = exitTitle
@@ -1000,7 +1005,7 @@ function KazeLarge:CreateWindow(cfg)
 		dTitle.TextXAlignment = Enum.TextXAlignment.Center
 		dTitle.ZIndex = 102
 		local dBody = Instance.new("TextLabel", dlg)
-		dBody.Size = U2(1, -40, 0, 32)
+		dBody.Size = UDim2.new(1, -40, 0, 32)
 		dBody.Position = U2(0, 20, 0, 68)
 		dBody.BackgroundTransparency = 1
 		dBody.Text = "This closes the interface and unloads every element."
@@ -1011,7 +1016,7 @@ function KazeLarge:CreateWindow(cfg)
 		dBody.TextXAlignment = Enum.TextXAlignment.Center
 		dBody.ZIndex = 102
 		local btnRow = Instance.new("Frame", dlg)
-		btnRow.Size = U2(1, -40, 0, 34)
+		btnRow.Size = UDim2.new(1, -40, 0, 34)
 		btnRow.Position = U2(0, 20, 1, -46)
 		btnRow.BackgroundTransparency = 1
 		btnRow.ZIndex = 102
@@ -1227,6 +1232,7 @@ function KazeLarge:CreateWindow(cfg)
 	table.insert(visualRefreshFns, function()
 		for _, t in ipairs(tabs) do paintTab(t, t == activeTab) end
 	end)
+
 	local winApi = {
 		ScreenGui = ScreenGui,
 		OpenButtonGui = OpenButtonGui,
@@ -1365,7 +1371,6 @@ function KazeLarge:CreateWindow(cfg)
 		end
 		searchBox:GetPropertyChangedSignal("Text"):Connect(applySearch)
 		tabObj.ApplySearch = applySearch
-
 		local function makeColumn(colTitle)
 			local colFrame = Instance.new("Frame")
 			colFrame.Size = UDim2.new(0, 100, 1, 0)
@@ -1432,7 +1437,6 @@ function KazeLarge:CreateWindow(cfg)
 					lb.TextXAlignment = Enum.TextXAlignment.Left
 					lb.TextYAlignment = Enum.TextYAlignment.Center
 					lb.TextWrapped = true
-					lb.TextTruncate = Enum.TextTruncate.None -- FIXED: no "..."
 					lb.TextColor3 = C.Text
 					lb.Text = tostring(title or "")
 					lb.Parent = row
@@ -1708,7 +1712,6 @@ function KazeLarge:CreateWindow(cfg)
 					titleLab.TextXAlignment = Enum.TextXAlignment.Left
 					titleLab.TextYAlignment = Enum.TextYAlignment.Top
 					titleLab.TextWrapped = true
-					titleLab.TextTruncate = Enum.TextTruncate.None
 					titleLab.TextColor3 = C.Text
 					titleLab.Text = title
 					titleLab.ZIndex = 2
@@ -1722,7 +1725,6 @@ function KazeLarge:CreateWindow(cfg)
 						descLab.TextXAlignment = Enum.TextXAlignment.Left
 						descLab.TextYAlignment = Enum.TextYAlignment.Top
 						descLab.TextWrapped = true
-						descLab.TextTruncate = Enum.TextTruncate.None
 						descLab.TextColor3 = C.Muted
 						descLab.Text = desc
 						descLab.ZIndex = 2
@@ -1862,7 +1864,6 @@ function KazeLarge:CreateWindow(cfg)
 					tl.TextSize = TS(13)
 					tl.TextXAlignment = Enum.TextXAlignment.Left
 					tl.TextWrapped = true
-					tl.TextTruncate = Enum.TextTruncate.None
 					tl.TextColor3 = C.Text
 					tl.Text = tostring(pCfg.Title or "")
 					tl.LayoutOrder = 1
@@ -1876,7 +1877,6 @@ function KazeLarge:CreateWindow(cfg)
 					bl.TextXAlignment = Enum.TextXAlignment.Left
 					bl.TextYAlignment = Enum.TextYAlignment.Top
 					bl.TextWrapped = true
-					bl.TextTruncate = Enum.TextTruncate.None
 					bl.TextColor3 = C.Muted
 					bl.Text = tostring(pCfg.Content or "")
 					bl.LayoutOrder = 2
@@ -1910,7 +1910,6 @@ function KazeLarge:CreateWindow(cfg)
 					lb.TextXAlignment = Enum.TextXAlignment.Left
 					lb.TextYAlignment = Enum.TextYAlignment.Top
 					lb.TextWrapped = true
-					lb.TextTruncate = Enum.TextTruncate.None
 					lb.TextColor3 = C.Dim
 					lb.Text = tostring(txt or "")
 					lb.Parent = row
@@ -2557,7 +2556,6 @@ function KazeLarge:CreateWindow(cfg)
 								label.Font = Enum.Font.GothamMedium
 								label.TextSize = TS(10)
 								label.TextWrapped = true
-								label.TextTruncate = Enum.TextTruncate.None
 								label.TextXAlignment = Enum.TextXAlignment.Center
 								label.TextYAlignment = Enum.TextYAlignment.Top
 								label.TextColor3 = C.Muted
@@ -2573,7 +2571,6 @@ function KazeLarge:CreateWindow(cfg)
 								label.Font = Enum.Font.GothamMedium
 								label.TextSize = TS(11)
 								label.TextWrapped = true
-								label.TextTruncate = Enum.TextTruncate.None
 								label.TextXAlignment = Enum.TextXAlignment.Center
 								label.TextYAlignment = Enum.TextYAlignment.Center
 								label.TextColor3 = C.Muted
@@ -3353,7 +3350,6 @@ function KazeLarge:CreateWindow(cfg)
 				hTxt.TextXAlignment = Enum.TextXAlignment.Left
 				hTxt.TextYAlignment = Enum.TextYAlignment.Center
 				hTxt.TextWrapped = true
-				hTxt.TextTruncate = Enum.TextTruncate.None
 				hTxt.TextColor3 = C.Muted
 				hTxt.Text = string.upper(tostring(gCfg.Title or "GROUP"))
 				hTxt.Parent = header
@@ -3548,7 +3544,6 @@ function KazeLarge:CreateWindow(cfg)
 					sTitleLab.TextXAlignment = Enum.TextXAlignment.Left
 					sTitleLab.TextYAlignment = Enum.TextYAlignment.Center
 					sTitleLab.TextWrapped = true
-					sTitleLab.TextTruncate = Enum.TextTruncate.None
 					sTitleLab.TextColor3 = C.Text
 					sTitleLab.Parent = sHeader
 					if sDesc then
@@ -3563,7 +3558,6 @@ function KazeLarge:CreateWindow(cfg)
 						dLab.TextXAlignment = Enum.TextXAlignment.Left
 						dLab.TextYAlignment = Enum.TextYAlignment.Center
 						dLab.TextWrapped = true
-						dLab.TextTruncate = Enum.TextTruncate.None
 						dLab.TextColor3 = C.Muted
 						dLab.Parent = sHeader
 					end
