@@ -1,9 +1,12 @@
 --==============================================================================
--- KAZE•UI LARGE  v6.17.1  (FIXED)
---  • Open button: KazeSmall style (raw pixels, icon fills tile, accent stroke)
---  • Exit dialog: measured text layout, no overlap
---  • GetFlag: false values no longer swallowed
---  • All syntax errors fixed
+-- KAZE•UI LARGE  v6.18.0  (FULL FIX)
+--  • FIXED console error "Enum is not a valid member of Enum.KeyCode.Q":
+--    keybind trigger now uses key.EnumType (the real Roblox property).
+--  • FIXED drag "barrier": window & orb now move freely (only ~80px of the
+--    window must stay on-screen so it can never be lost).
+--  • Keeps: KazeSmall-style open button (raw 60x60, icon fills tile, Shape /
+--    Hidable / SetOpenButtonSize), measured exit dialog + polished buttons,
+--    GetFlag false fix, no text truncation, camera lock, resize, configs.
 --==============================================================================
 
 local Players = game:GetService("Players")
@@ -276,8 +279,6 @@ function KazeLarge:SetAccent(col)
 	for _, fn in ipairs(self._AccentSetters) do pcall(fn, col) end
 end
 function KazeLarge:GetAccent() return self.Accent end
-
--- FIXED: GetFlag no longer swallows `false`
 function KazeLarge:GetFlag(flag)
 	local entry = self.Flags[tostring(flag or "")]
 	if entry and entry.Get then
@@ -583,18 +584,25 @@ function KazeLarge:CreateWindow(cfg)
 	local function relayoutAll()
 		for _, fn in ipairs(relayoutFns) do pcall(fn) end
 	end
+
+	-- FIXED: no invisible wall. Window may go partly off-screen; only 80px
+	-- must remain visible so it can never be lost.
+	local KEEP_VISIBLE = 80
 	local function clampPosition(x, y, w, h, vp)
-		local minX = math.min(0, vp.X - w)
-		local maxX = math.max(0, vp.X - w)
-		local minY = math.min(TOP_SAFE, vp.Y - h)
-		local maxY = math.max(TOP_SAFE, vp.Y - h)
+		local minX = KEEP_VISIBLE - w
+		local maxX = vp.X - KEEP_VISIBLE
+		local minY = KEEP_VISIBLE - h
+		local maxY = vp.Y - KEEP_VISIBLE
+		if minX > maxX then minX, maxX = maxX, minX end
+		if minY > maxY then minY, maxY = maxY, minY end
 		return math.clamp(x, minX, maxX), math.clamp(y, minY, maxY)
 	end
+
 	local function computeGeometry()
 		local vp = Viewport()
 		local maxW = math.max(200, vp.X - MARGIN * 2)
-		local maxH = math.max(160, vp.Y - TOP_SAFE - MARGIN)
-		if maximized then return maxW, maxH, MARGIN, TOP_SAFE end
+		local maxH = math.max(160, vp.Y - MARGIN * 2)
+		if maximized then return maxW, math.max(160, vp.Y - TOP_SAFE - MARGIN), MARGIN, TOP_SAFE end
 		local w = math.min(normalW, maxW)
 		local h = math.min(normalH, maxH)
 		local x, y = clampPosition(posX, posY, w, h, vp)
@@ -809,7 +817,7 @@ function KazeLarge:CreateWindow(cfg)
 	pagesHolder.ClipsDescendants = true
 	pagesHolder.Parent = content
 
-	--========================= OPEN BUTTON (KazeSmall style, FIXED) ==========
+	--========================= OPEN BUTTON (KazeSmall style) ==================
 	local obCfg = type(cfg.OpenButton) == "table" and cfg.OpenButton or {}
 	local requestedOpenSize = obCfg.Size
 	local openW, openH = 60, 60
@@ -819,7 +827,6 @@ function KazeLarge:CreateWindow(cfg)
 	elseif type(requestedOpenSize) == "number" then
 		openW, openH = requestedOpenSize, requestedOpenSize
 	end
-	-- RAW pixels (no N() scaling) — 60 stays 60 on every device
 	local miniW = math.clamp(openW, 28, 160)
 	local miniH = math.clamp(openH, 28, 160)
 	local openButtonHidable = obCfg.Hidable == true
@@ -836,7 +843,6 @@ function KazeLarge:CreateWindow(cfg)
 	miniBtn.ZIndex = 999
 	miniBtn.Parent = OpenButtonGui
 
-	-- Icon fills the whole tile (like KazeSmall)
 	local miniIcon = Instance.new("ImageLabel")
 	miniIcon.Size = UDim2.fromScale(1, 1)
 	miniIcon.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -953,7 +959,7 @@ function KazeLarge:CreateWindow(cfg)
 		NotifGui:Destroy()
 	end
 
-	--========================= RED EXIT CONFIRM (FIXED LAYOUT) ================
+	--========================= RED EXIT CONFIRM ===============================
 	local InteractionBlocker = Instance.new("TextButton")
 	InteractionBlocker.Size = UDim2.fromScale(1, 1)
 	InteractionBlocker.BackgroundColor3 = Color3.new(0, 0, 0)
@@ -975,7 +981,6 @@ function KazeLarge:CreateWindow(cfg)
 		InteractionBlocker.Visible = true
 		TweenService:Create(InteractionBlocker, T_FAST, { BackgroundTransparency = 0.65 }):Play()
 
-		-- Measured vertical rhythm
 		local dlgW = N(340)
 		local sidePad = N(28)
 		local textW = dlgW - sidePad * 2
@@ -1059,7 +1064,6 @@ function KazeLarge:CreateWindow(cfg)
 		brl.SortOrder = Enum.SortOrder.LayoutOrder
 		brl.Padding = UD(0, 12)
 
-		-- Cancel button (ghost style)
 		local cancelBtn = Instance.new("TextButton", btnRow)
 		cancelBtn.Size = U2(0, 100, 0, btnH)
 		cancelBtn.BackgroundColor3 = C.CardHi
@@ -1083,7 +1087,6 @@ function KazeLarge:CreateWindow(cfg)
 		cancelLabel.Text = "Cancel"
 		cancelLabel.ZIndex = 104
 
-		-- Exit button (solid red)
 		local confirmBtn = Instance.new("TextButton", btnRow)
 		confirmBtn.Size = U2(0, 100, 0, btnH)
 		confirmBtn.BackgroundColor3 = C.Red
@@ -1102,7 +1105,6 @@ function KazeLarge:CreateWindow(cfg)
 		confirmLabel.Text = "Exit"
 		confirmLabel.ZIndex = 104
 
-		-- Press animations
 		local cancelScale = Instance.new("UIScale", cancelBtn)
 		cancelScale.Scale = 1
 		local confirmScale = Instance.new("UIScale", confirmBtn)
@@ -1122,7 +1124,6 @@ function KazeLarge:CreateWindow(cfg)
 		cancelBtn.MouseButton1Up:Connect(function()
 			TweenService:Create(cancelScale, T_SPRING, { Scale = 1 }):Play()
 		end)
-
 		confirmBtn.MouseEnter:Connect(function()
 			TweenService:Create(confirmBtn, T_FAST, { BackgroundColor3 = Color3.fromRGB(252, 105, 105) }):Play()
 		end)
@@ -1156,7 +1157,7 @@ function KazeLarge:CreateWindow(cfg)
 	end
 	if showExitButton then bRed.MouseButton1Click:Connect(ShowCloseConfirm) end
 
-	-- window drag
+	-- window drag (FREE — no barrier)
 	do
 		local dragging, dragStart, startPos = false, nil, nil
 		local moveConn, endConn
@@ -1193,7 +1194,7 @@ function KazeLarge:CreateWindow(cfg)
 		topBar.Destroying:Connect(stop)
 	end
 
-	-- orb drag
+	-- orb drag (FREE — only 8px safety margin)
 	do
 		local dragInput, dragStart, startPos, moved = nil, nil, nil, false
 		local moveConn, endConn
@@ -1214,8 +1215,8 @@ function KazeLarge:CreateWindow(cfg)
 						if moved or d.Magnitude > 8 then
 							moved = true
 							local vp = Viewport()
-							local nx = math.clamp(math.floor(startPos.X.Offset + d.X + 0.5), MARGIN, math.max(MARGIN, vp.X - miniW - MARGIN))
-							local ny = math.clamp(math.floor(startPos.Y.Offset + d.Y + 0.5), TOP_SAFE, math.max(TOP_SAFE, vp.Y - miniH - MARGIN))
+							local nx = math.clamp(math.floor(startPos.X.Offset + d.X + 0.5), 8, math.max(8, vp.X - miniW - 8))
+							local ny = math.clamp(math.floor(startPos.Y.Offset + d.Y + 0.5), 8, math.max(8, vp.Y - miniH - 8))
 							miniBtn.Position = UDim2.fromOffset(nx, ny)
 						end
 					end
@@ -1277,7 +1278,7 @@ function KazeLarge:CreateWindow(cfg)
 						local d = ch.Position - rStart
 						local vp = Viewport()
 						local maxW = math.max(minRW, vp.X - MARGIN * 2)
-						local maxH = math.max(minRH, vp.Y - TOP_SAFE - MARGIN)
+						local maxH = math.max(minRH, vp.Y - MARGIN * 2)
 						if tonumber(cfg.MaxWidth) then maxW = math.min(maxW, tonumber(cfg.MaxWidth)) end
 						if tonumber(cfg.MaxHeight) then maxH = math.min(maxH, tonumber(cfg.MaxHeight)) end
 						normalW = math.clamp(math.floor(rSize.X + d.X + 0.5), minRW, maxW)
@@ -2982,13 +2983,15 @@ function KazeLarge:CreateWindow(cfg)
 							end
 						end)
 					end)
+					-- FIXED: EnumItem.EnumType (not .Enum — that property does not
+					-- exist and was throwing "Enum is not a valid member of ...").
 					local bindConn = UIS.InputBegan:Connect(function(input, gp)
 						if gp or binding or key == Enum.KeyCode.Unknown then return end
 						local hit = false
 						if typeof(key) == "EnumItem" then
-							if key.Enum == Enum.KeyCode then
+							if key.EnumType == Enum.KeyCode then
 								hit = input.KeyCode == key
-							elseif key.Enum == Enum.UserInputType then
+							elseif key.EnumType == Enum.UserInputType then
 								hit = input.UserInputType == key
 							end
 						end
