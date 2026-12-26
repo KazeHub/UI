@@ -1,13 +1,13 @@
 --==============================================================================
--- KAZE•UI LARGE  v6.19.0  "SECTION CARD REDESIGN"
---  • SectionUI now matches the reference: rounded outer card, full-height
---    rounded accent rail on the left, plain icon + bold title + auto count
---    badge pill + chevron header, and children rendered as inset rounded
---    panels (no tree-line, no icon tile).
---  • Rows inside a section get the panel skin automatically; Button rows drop
---    their inner frame so there is never a double rectangle.
---  • Keeps: free drag (no barrier), key.EnumType fix, raw-size open button,
---    measured exit dialog, GetFlag false fix, no text truncation.
+-- KAZE•UI LARGE  v6.20.0
+--  • FIXED collapsed columns: the section accent rail was a scale-height child
+--    inside an AutomaticSize + UIListLayout card, creating a size feedback loop
+--    that zeroed every card in the column. The rail now lives on the wrapper
+--    (no layout) and mirrors the card height in explicit pixels.
+--  • SectionUI: rounded shell, full-height accent rail, icon + bold title +
+--    auto count badge + chevron, children rendered as inset rounded panels.
+--  • Keeps: free window drag, key.EnumType fix, raw-size open button, measured
+--    exit dialog, GetFlag false fix, no text truncation, camera lock, resize.
 --==============================================================================
 
 local Players = game:GetService("Players")
@@ -237,7 +237,6 @@ local function SetScrolling(obj, enabled)
 		cur = cur.Parent
 	end
 end
--- panel-aware hover: section rows keep their rounded panel fill on leave
 local function HoverRow(row, clickBtn)
 	row.BackgroundColor3 = C.CardHi
 	row.BackgroundTransparency = (row:GetAttribute("KazePanel") == true) and 0.25 or 1
@@ -592,7 +591,6 @@ function KazeLarge:CreateWindow(cfg)
 	local function relayoutAll()
 		for _, fn in ipairs(relayoutFns) do pcall(fn) end
 	end
-	-- free drag: only 80px must stay visible
 	local KEEP_VISIBLE = 80
 	local function clampPosition(x, y, w, h, vp)
 		local minX = KEEP_VISIBLE - w
@@ -822,7 +820,7 @@ function KazeLarge:CreateWindow(cfg)
 	pagesHolder.ClipsDescendants = true
 	pagesHolder.Parent = content
 
-	--========================= OPEN BUTTON (KazeSmall style) ==================
+	--========================= OPEN BUTTON ====================================
 	local obCfg = type(cfg.OpenButton) == "table" and cfg.OpenButton or {}
 	local requestedOpenSize = obCfg.Size
 	local openW, openH = 60, 60
@@ -964,7 +962,7 @@ function KazeLarge:CreateWindow(cfg)
 		NotifGui:Destroy()
 	end
 
-	--========================= RED EXIT CONFIRM ===============================
+	--========================= EXIT CONFIRM ===================================
 	local InteractionBlocker = Instance.new("TextButton")
 	InteractionBlocker.Size = UDim2.fromScale(1, 1)
 	InteractionBlocker.BackgroundColor3 = Color3.new(0, 0, 0)
@@ -1162,7 +1160,7 @@ function KazeLarge:CreateWindow(cfg)
 	end
 	if showExitButton then bRed.MouseButton1Click:Connect(ShowCloseConfirm) end
 
-	-- window drag (free)
+	-- window drag
 	do
 		local dragging, dragStart, startPos = false, nil, nil
 		local moveConn, endConn
@@ -1199,7 +1197,7 @@ function KazeLarge:CreateWindow(cfg)
 		topBar.Destroying:Connect(stop)
 	end
 
-	-- orb drag (free)
+	-- orb drag
 	do
 		local dragInput, dragStart, startPos, moved = nil, nil, nil, false
 		local moveConn, endConn
@@ -3456,6 +3454,7 @@ function KazeLarge:CreateWindow(cfg)
 				hTxt.TextXAlignment = Enum.TextXAlignment.Left
 				hTxt.TextYAlignment = Enum.TextYAlignment.Center
 				hTxt.TextWrapped = true
+				hTxt.TextTruncate = Enum.TextTruncate.None
 				hTxt.TextColor3 = C.Muted
 				hTxt.Text = string.upper(tostring(gCfg.Title or "GROUP"))
 				hTxt.Parent = header
@@ -3586,8 +3585,8 @@ function KazeLarge:CreateWindow(cfg)
 				groupApi.Entries = entries
 
 				--==========================================================
-				-- SECTIONUI — reference card: rounded shell, left accent rail,
-				-- icon + bold title + count badge + chevron, inset panel rows
+				-- SECTIONUI — rail lives on the wrapper (no layout) and uses
+				-- explicit pixel height, so it can never collapse the card.
 				--==========================================================
 				function groupApi:SectionUI(sCfg)
 					sCfg = sCfg or {}
@@ -3618,18 +3617,31 @@ function KazeLarge:CreateWindow(cfg)
 					boxList.SortOrder = Enum.SortOrder.LayoutOrder
 					boxList.Padding = UD(0, 0)
 
-					-- full-height rounded accent rail on the left edge
-					local sLeftBar = Instance.new("Frame")
-					sLeftBar.BorderSizePixel = 0
-					sLeftBar.Position = UDim2.new(0, 0, 0, 0)
-					sLeftBar.Size = UDim2.new(0, TH(3), 1, 0)
-					sLeftBar.BackgroundColor3 = KazeLarge.Accent
-					sLeftBar.ZIndex = 3
-					sLeftBar.Parent = sectionBox
-					Instance.new("UICorner", sLeftBar).CornerRadius = UDim.new(1, 0)
+					local rail = Instance.new("Frame")
+					rail.Name = "AccentRail"
+					rail.AnchorPoint = Vector2.new(0, 0)
+					rail.Position = UDim2.new(0, N(6), 0, 0)
+					rail.Size = UDim2.new(0, TH(3), 0, 0)
+					rail.BorderSizePixel = 0
+					rail.BackgroundColor3 = KazeLarge.Accent
+					rail.BackgroundTransparency = 1
+					rail.ZIndex = 4
+					rail.Parent = sectionWrapper
+					Instance.new("UICorner", rail).CornerRadius = UDim.new(1, 0)
 					table.insert(accentCallbacks, function(c)
-						if typeof(c) == "Color3" then sLeftBar.BackgroundColor3 = c end
+						if typeof(c) == "Color3" then rail.BackgroundColor3 = c end
 					end)
+
+					local railSyncing = false
+					local function syncRail()
+						if railSyncing or not sectionBox.Parent then return end
+						railSyncing = true
+						local h = math.max(0, math.floor(sectionBox.AbsoluteSize.Y + 0.5))
+						rail.Size = UDim2.new(0, TH(3), 0, h)
+						railSyncing = false
+					end
+					sectionBox:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncRail)
+					task.defer(syncRail)
 
 					local sHeader = Instance.new("Frame")
 					sHeader.Size = U2(1, 0, 0, sDesc and 52 or 48)
@@ -3649,7 +3661,7 @@ function KazeLarge:CreateWindow(cfg)
 
 					local sTitleLab = Instance.new("TextLabel")
 					sTitleLab.AnchorPoint = Vector2.new(0, 0.5)
-					sTitleLab.Size = U2(1, -110, 0, 20)
+					sTitleLab.Size = U2(1, -112, 0, 20)
 					sTitleLab.Position = U2(0, 42, 0.5, sDesc and -9 or 0)
 					sTitleLab.BackgroundTransparency = 1
 					sTitleLab.Text = sTitle
@@ -3665,7 +3677,7 @@ function KazeLarge:CreateWindow(cfg)
 					if sDesc then
 						local dLab = Instance.new("TextLabel")
 						dLab.AnchorPoint = Vector2.new(0, 0.5)
-						dLab.Size = U2(1, -110, 0, 14)
+						dLab.Size = U2(1, -112, 0, 14)
 						dLab.Position = U2(0, 42, 0.5, 10)
 						dLab.BackgroundTransparency = 1
 						dLab.Text = sDesc
@@ -3679,7 +3691,6 @@ function KazeLarge:CreateWindow(cfg)
 						dLab.Parent = sHeader
 					end
 
-					-- count badge pill (auto = number of child rows)
 					local sBadge = Instance.new("Frame")
 					sBadge.AnchorPoint = Vector2.new(1, 0.5)
 					sBadge.Position = U2(1, -40, 0.5, 0)
@@ -3738,7 +3749,7 @@ function KazeLarge:CreateWindow(cfg)
 					sPad.PaddingRight = UD(0, 14)
 
 					local sOpen = false
-					local sTween = nil
+					local sTween, railTween = nil, nil
 					local function sSetClip(open, instant)
 						if sTween then sTween:Cancel() sTween = nil end
 						if open then
@@ -3767,7 +3778,15 @@ function KazeLarge:CreateWindow(cfg)
 							end
 						end
 					end
-					local function sPaint()
+					local function sPaint(instant)
+						if railTween then railTween:Cancel() railTween = nil end
+						local target = sOpen and 0 or 1
+						if instant then
+							rail.BackgroundTransparency = target
+						else
+							railTween = TweenService:Create(rail, T_FAST, { BackgroundTransparency = target })
+							railTween:Play()
+						end
 						sChev.ImageColor3 = sOpen and C.Text or C.Dim
 					end
 					local function sSetOpen(v, instant)
@@ -3776,10 +3795,11 @@ function KazeLarge:CreateWindow(cfg)
 						sOpen = v
 						sSetClip(sOpen, instant == true)
 						sChev.Rotation = sOpen and 180 or 0
-						sPaint()
+						sPaint(instant == true)
+						task.defer(syncRail)
 					end
-					sPaint()
-					table.insert(visualRefreshFns, sPaint)
+					sPaint(true)
+					table.insert(visualRefreshFns, function() sPaint(true) syncRail() end)
 
 					local sClick = Instance.new("TextButton")
 					sClick.Size = UDim2.fromScale(1, 1)
@@ -3798,18 +3818,17 @@ function KazeLarge:CreateWindow(cfg)
 					local function refreshBadge()
 						sBadgeLabel.Text = tostring(#sEntries)
 					end
-					-- panel skin: every child row becomes an inset rounded panel
 					local function sRegister(row, title, extras)
 						row:SetAttribute("KazePanel", true)
 						row.BackgroundColor3 = C.CardHi
 						row.BackgroundTransparency = 0.25
 						if not row:FindFirstChildOfClass("UICorner") then
-							local rc = Instance.new("UICorner", row)
-							rc.CornerRadius = UD(0, 12)
+							Instance.new("UICorner", row).CornerRadius = UD(0, 12)
 						end
 						local e = register(row, title, extras)
 						table.insert(sEntries, e)
 						refreshBadge()
+						task.defer(syncRail)
 						return e
 					end
 					refreshBadge()
@@ -3827,9 +3846,7 @@ function KazeLarge:CreateWindow(cfg)
 					secApi.SetOpen = function(_, v, instant) sSetOpen(v, instant) end
 					secApi.ToggleOpen = function(_) sSetOpen(not sOpen, false) end
 					secApi.IsOpen = function(_) return sOpen end
-					secApi.SetBadge = function(_, v)
-						sBadgeLabel.Text = tostring(v)
-					end
+					secApi.SetBadge = function(_, v) sBadgeLabel.Text = tostring(v) end
 					secApi.SetVisible = ElementSetVisible
 					secApi.Destroy = ElementDestroy
 					return secApi
