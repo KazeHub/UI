@@ -1,12 +1,9 @@
 --==============================================================================
--- KAZE•UI LARGE  v6.18.0  (FULL FIX)
---  • FIXED console error "Enum is not a valid member of Enum.KeyCode.Q":
---    keybind trigger now uses key.EnumType (the real Roblox property).
---  • FIXED drag "barrier": window & orb now move freely (only ~80px of the
---    window must stay on-screen so it can never be lost).
---  • Keeps: KazeSmall-style open button (raw 60x60, icon fills tile, Shape /
---    Hidable / SetOpenButtonSize), measured exit dialog + polished buttons,
---    GetFlag false fix, no text truncation, camera lock, resize, configs.
+-- KAZE•UI LARGE  v6.17.1  (FIXED)
+--  • Open button: KazeSmall style (raw pixels, icon fills tile, accent stroke)
+--  • Exit dialog: measured text layout, no overlap
+--  • GetFlag: false values no longer swallowed
+--  • All syntax errors fixed
 --==============================================================================
 
 local Players = game:GetService("Players")
@@ -279,6 +276,8 @@ function KazeLarge:SetAccent(col)
 	for _, fn in ipairs(self._AccentSetters) do pcall(fn, col) end
 end
 function KazeLarge:GetAccent() return self.Accent end
+
+-- FIXED: GetFlag no longer swallows `false`
 function KazeLarge:GetFlag(flag)
 	local entry = self.Flags[tostring(flag or "")]
 	if entry and entry.Get then
@@ -584,25 +583,18 @@ function KazeLarge:CreateWindow(cfg)
 	local function relayoutAll()
 		for _, fn in ipairs(relayoutFns) do pcall(fn) end
 	end
-
-	-- FIXED: no invisible wall. Window may go partly off-screen; only 80px
-	-- must remain visible so it can never be lost.
-	local KEEP_VISIBLE = 80
 	local function clampPosition(x, y, w, h, vp)
-		local minX = KEEP_VISIBLE - w
-		local maxX = vp.X - KEEP_VISIBLE
-		local minY = KEEP_VISIBLE - h
-		local maxY = vp.Y - KEEP_VISIBLE
-		if minX > maxX then minX, maxX = maxX, minX end
-		if minY > maxY then minY, maxY = maxY, minY end
+		local minX = math.min(0, vp.X - w)
+		local maxX = math.max(0, vp.X - w)
+		local minY = math.min(TOP_SAFE, vp.Y - h)
+		local maxY = math.max(TOP_SAFE, vp.Y - h)
 		return math.clamp(x, minX, maxX), math.clamp(y, minY, maxY)
 	end
-
 	local function computeGeometry()
 		local vp = Viewport()
 		local maxW = math.max(200, vp.X - MARGIN * 2)
-		local maxH = math.max(160, vp.Y - MARGIN * 2)
-		if maximized then return maxW, math.max(160, vp.Y - TOP_SAFE - MARGIN), MARGIN, TOP_SAFE end
+		local maxH = math.max(160, vp.Y - TOP_SAFE - MARGIN)
+		if maximized then return maxW, maxH, MARGIN, TOP_SAFE end
 		local w = math.min(normalW, maxW)
 		local h = math.min(normalH, maxH)
 		local x, y = clampPosition(posX, posY, w, h, vp)
@@ -817,7 +809,7 @@ function KazeLarge:CreateWindow(cfg)
 	pagesHolder.ClipsDescendants = true
 	pagesHolder.Parent = content
 
-	--========================= OPEN BUTTON (KazeSmall style) ==================
+	--========================= OPEN BUTTON (KazeSmall style, FIXED) ==========
 	local obCfg = type(cfg.OpenButton) == "table" and cfg.OpenButton or {}
 	local requestedOpenSize = obCfg.Size
 	local openW, openH = 60, 60
@@ -827,6 +819,7 @@ function KazeLarge:CreateWindow(cfg)
 	elseif type(requestedOpenSize) == "number" then
 		openW, openH = requestedOpenSize, requestedOpenSize
 	end
+	-- RAW pixels (no N() scaling) — 60 stays 60 on every device
 	local miniW = math.clamp(openW, 28, 160)
 	local miniH = math.clamp(openH, 28, 160)
 	local openButtonHidable = obCfg.Hidable == true
@@ -843,6 +836,7 @@ function KazeLarge:CreateWindow(cfg)
 	miniBtn.ZIndex = 999
 	miniBtn.Parent = OpenButtonGui
 
+	-- Icon fills the whole tile (like KazeSmall)
 	local miniIcon = Instance.new("ImageLabel")
 	miniIcon.Size = UDim2.fromScale(1, 1)
 	miniIcon.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -959,7 +953,7 @@ function KazeLarge:CreateWindow(cfg)
 		NotifGui:Destroy()
 	end
 
-	--========================= RED EXIT CONFIRM ===============================
+	--========================= RED EXIT CONFIRM (FIXED LAYOUT) ================
 	local InteractionBlocker = Instance.new("TextButton")
 	InteractionBlocker.Size = UDim2.fromScale(1, 1)
 	InteractionBlocker.BackgroundColor3 = Color3.new(0, 0, 0)
@@ -981,6 +975,7 @@ function KazeLarge:CreateWindow(cfg)
 		InteractionBlocker.Visible = true
 		TweenService:Create(InteractionBlocker, T_FAST, { BackgroundTransparency = 0.65 }):Play()
 
+		-- Measured vertical rhythm
 		local dlgW = N(340)
 		local sidePad = N(28)
 		local textW = dlgW - sidePad * 2
@@ -1064,6 +1059,7 @@ function KazeLarge:CreateWindow(cfg)
 		brl.SortOrder = Enum.SortOrder.LayoutOrder
 		brl.Padding = UD(0, 12)
 
+		-- Cancel button (ghost style)
 		local cancelBtn = Instance.new("TextButton", btnRow)
 		cancelBtn.Size = U2(0, 100, 0, btnH)
 		cancelBtn.BackgroundColor3 = C.CardHi
@@ -1087,6 +1083,7 @@ function KazeLarge:CreateWindow(cfg)
 		cancelLabel.Text = "Cancel"
 		cancelLabel.ZIndex = 104
 
+		-- Exit button (solid red)
 		local confirmBtn = Instance.new("TextButton", btnRow)
 		confirmBtn.Size = U2(0, 100, 0, btnH)
 		confirmBtn.BackgroundColor3 = C.Red
@@ -1105,6 +1102,7 @@ function KazeLarge:CreateWindow(cfg)
 		confirmLabel.Text = "Exit"
 		confirmLabel.ZIndex = 104
 
+		-- Press animations
 		local cancelScale = Instance.new("UIScale", cancelBtn)
 		cancelScale.Scale = 1
 		local confirmScale = Instance.new("UIScale", confirmBtn)
@@ -1124,6 +1122,7 @@ function KazeLarge:CreateWindow(cfg)
 		cancelBtn.MouseButton1Up:Connect(function()
 			TweenService:Create(cancelScale, T_SPRING, { Scale = 1 }):Play()
 		end)
+
 		confirmBtn.MouseEnter:Connect(function()
 			TweenService:Create(confirmBtn, T_FAST, { BackgroundColor3 = Color3.fromRGB(252, 105, 105) }):Play()
 		end)
@@ -1157,7 +1156,7 @@ function KazeLarge:CreateWindow(cfg)
 	end
 	if showExitButton then bRed.MouseButton1Click:Connect(ShowCloseConfirm) end
 
-	-- window drag (FREE — no barrier)
+	-- window drag
 	do
 		local dragging, dragStart, startPos = false, nil, nil
 		local moveConn, endConn
@@ -1194,7 +1193,7 @@ function KazeLarge:CreateWindow(cfg)
 		topBar.Destroying:Connect(stop)
 	end
 
-	-- orb drag (FREE — only 8px safety margin)
+	-- orb drag
 	do
 		local dragInput, dragStart, startPos, moved = nil, nil, nil, false
 		local moveConn, endConn
@@ -1215,8 +1214,8 @@ function KazeLarge:CreateWindow(cfg)
 						if moved or d.Magnitude > 8 then
 							moved = true
 							local vp = Viewport()
-							local nx = math.clamp(math.floor(startPos.X.Offset + d.X + 0.5), 8, math.max(8, vp.X - miniW - 8))
-							local ny = math.clamp(math.floor(startPos.Y.Offset + d.Y + 0.5), 8, math.max(8, vp.Y - miniH - 8))
+							local nx = math.clamp(math.floor(startPos.X.Offset + d.X + 0.5), MARGIN, math.max(MARGIN, vp.X - miniW - MARGIN))
+							local ny = math.clamp(math.floor(startPos.Y.Offset + d.Y + 0.5), TOP_SAFE, math.max(TOP_SAFE, vp.Y - miniH - MARGIN))
 							miniBtn.Position = UDim2.fromOffset(nx, ny)
 						end
 					end
@@ -1278,7 +1277,7 @@ function KazeLarge:CreateWindow(cfg)
 						local d = ch.Position - rStart
 						local vp = Viewport()
 						local maxW = math.max(minRW, vp.X - MARGIN * 2)
-						local maxH = math.max(minRH, vp.Y - MARGIN * 2)
+						local maxH = math.max(minRH, vp.Y - TOP_SAFE - MARGIN)
 						if tonumber(cfg.MaxWidth) then maxW = math.min(maxW, tonumber(cfg.MaxWidth)) end
 						if tonumber(cfg.MaxHeight) then maxH = math.min(maxH, tonumber(cfg.MaxHeight)) end
 						normalW = math.clamp(math.floor(rSize.X + d.X + 0.5), minRW, maxW)
@@ -2983,15 +2982,13 @@ function KazeLarge:CreateWindow(cfg)
 							end
 						end)
 					end)
-					-- FIXED: EnumItem.EnumType (not .Enum — that property does not
-					-- exist and was throwing "Enum is not a valid member of ...").
 					local bindConn = UIS.InputBegan:Connect(function(input, gp)
 						if gp or binding or key == Enum.KeyCode.Unknown then return end
 						local hit = false
 						if typeof(key) == "EnumItem" then
-							if key.EnumType == Enum.KeyCode then
+							if key.Enum == Enum.KeyCode then
 								hit = input.KeyCode == key
-							elseif key.EnumType == Enum.UserInputType then
+							elseif key.Enum == Enum.UserInputType then
 								hit = input.UserInputType == key
 							end
 						end
@@ -3607,34 +3604,55 @@ function KazeLarge:CreateWindow(cfg)
 					sSt.Thickness = TH(1)
 					sSt.Color = C.Line
 					sSt.Transparency = 0.45
-					local sStTween = nil
-					local tile = Instance.new("Frame")
-					tile.AnchorPoint = Vector2.new(0, 0.5)
-					tile.Position = U2(0, 12, 0.5, 0)
-					tile.Size = U2(0, 28, 0, 28)
-					tile.BackgroundColor3 = KazeLarge.Accent
-					tile.BackgroundTransparency = 0.84
-					tile.BorderSizePixel = 0
-					tile.Parent = sHeader
-					Instance.new("UICorner", tile).CornerRadius = UD(0, 8)
+					sHeader.BackgroundColor3 = C.CardHi
+					sHeader.BackgroundTransparency = 0
+					sHeader.ClipsDescendants = true
+					local sLeftBar = Instance.new("Frame")
+					sLeftBar.BorderSizePixel = 0
+					sLeftBar.Position = U2(0, 0, 0, 0)
+					sLeftBar.Size = U2(0, 3, 1, 0)
+					sLeftBar.BackgroundColor3 = KazeLarge.Accent
+					sLeftBar.BackgroundTransparency = 1
+					sLeftBar.ZIndex = sHeader.ZIndex + 1
+					sLeftBar.Parent = sHeader
 					local tileIcon = Instance.new("ImageLabel")
-					tileIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-					tileIcon.Position = UDim2.fromScale(0.5, 0.5)
+					tileIcon.AnchorPoint = Vector2.new(0, 0.5)
+					tileIcon.Position = U2(0, 14, 0.5, 0)
 					tileIcon.Size = U2(0, 16, 0, 16)
 					tileIcon.BackgroundTransparency = 1
 					tileIcon.Image = ResolveIcon(sIcon)
-					tileIcon.ImageColor3 = C.BlueHi
+					tileIcon.ImageColor3 = C.Dim
 					tileIcon.ScaleType = Enum.ScaleType.Fit
-					tileIcon.Parent = tile
-					table.insert(accentCallbacks, function(c)
-						if typeof(c) ~= "Color3" then return end
-						tile.BackgroundColor3 = c
-						tileIcon.ImageColor3 = Color3.new(1, 1, 1):Lerp(c, 0.25)
-					end)
+					tileIcon.Parent = sHeader
+					local sBadge = nil
+					if sCfg.Badge ~= nil and tostring(sCfg.Badge) ~= "" then
+						sBadge = Instance.new("Frame")
+						sBadge.AnchorPoint = Vector2.new(1, 0.5)
+						sBadge.Position = U2(1, -38, 0.5, 0)
+						sBadge.Size = U2(0, 0, 0, 16)
+						sBadge.AutomaticSize = Enum.AutomaticSize.X
+						sBadge.BackgroundColor3 = C.LineSoft
+						sBadge.BorderSizePixel = 0
+						sBadge.Parent = sHeader
+						Instance.new("UICorner", sBadge).CornerRadius = UD(1, 0)
+						local sBadgePad = Instance.new("UIPadding", sBadge)
+						sBadgePad.PaddingLeft = UD(0, 8)
+						sBadgePad.PaddingRight = UD(0, 8)
+						local sBadgeLabel = Instance.new("TextLabel")
+						sBadgeLabel.Size = U2(0, 0, 1, 0)
+						sBadgeLabel.AutomaticSize = Enum.AutomaticSize.X
+						sBadgeLabel.BackgroundTransparency = 1
+						sBadgeLabel.Text = tostring(sCfg.Badge)
+						sBadgeLabel.Font = Enum.Font.GothamMedium
+						sBadgeLabel.TextSize = TS(10)
+						sBadgeLabel.TextColor3 = C.Muted
+						sBadgeLabel.TextXAlignment = Enum.TextXAlignment.Center
+						sBadgeLabel.Parent = sBadge
+					end
 					local sTitleLab = Instance.new("TextLabel")
 					sTitleLab.AnchorPoint = Vector2.new(0, 0.5)
 					sTitleLab.Size = U2(1, -100, 0, 18)
-					sTitleLab.Position = U2(0, 52, 0.5, sDesc and -8 or 0)
+					sTitleLab.Position = U2(0, 40, 0.5, sDesc and -8 or 0)
 					sTitleLab.BackgroundTransparency = 1
 					sTitleLab.Text = sTitle
 					sTitleLab.Font = Enum.Font.GothamBold
@@ -3649,7 +3667,7 @@ function KazeLarge:CreateWindow(cfg)
 						local dLab = Instance.new("TextLabel")
 						dLab.AnchorPoint = Vector2.new(0, 0.5)
 						dLab.Size = U2(1, -100, 0, 14)
-						dLab.Position = U2(0, 52, 0.5, 10)
+						dLab.Position = U2(0, 40, 0.5, 10)
 						dLab.BackgroundTransparency = 1
 						dLab.Text = sDesc
 						dLab.Font = Enum.Font.GothamMedium
@@ -3729,10 +3747,16 @@ function KazeLarge:CreateWindow(cfg)
 							end
 						end
 					end
-					local function sPaint()
-						if sStTween then sStTween:Cancel() sStTween = nil end
-						sSt.Color = sOpen and KazeLarge.Accent or C.Line
-						sSt.Transparency = sOpen and 0.1 or 0.45
+					local sBarTween = nil
+					local function sPaint(instant)
+						if sBarTween then sBarTween:Cancel() sBarTween = nil end
+						local targetTrans = sOpen and 0 or 1
+						if instant then
+							sLeftBar.BackgroundTransparency = targetTrans
+						else
+							sBarTween = TweenService:Create(sLeftBar, T_FAST, { BackgroundTransparency = targetTrans })
+							sBarTween:Play()
+						end
 						sChev.ImageColor3 = sOpen and C.Text or C.Dim
 					end
 					local function sSetOpen(v, instant)
@@ -3741,16 +3765,15 @@ function KazeLarge:CreateWindow(cfg)
 						sOpen = v
 						sSetClip(sOpen, instant == true)
 						sChev.Rotation = sOpen and 180 or 0
-						sPaint()
+						sPaint(instant == true)
 					end
-					sPaint()
+					sPaint(true)
 					table.insert(accentCallbacks, function(c)
-						if typeof(c) == "Color3" and sOpen then
-							if sStTween then sStTween:Cancel() sStTween = nil end
-							sSt.Color = c
+						if typeof(c) == "Color3" then
+							sLeftBar.BackgroundColor3 = c
 						end
 					end)
-					table.insert(visualRefreshFns, sPaint)
+					table.insert(visualRefreshFns, function() sPaint(true) end)
 					local sClick = Instance.new("TextButton")
 					sClick.Size = UDim2.fromScale(1, 1)
 					sClick.BackgroundTransparency = 1
@@ -3758,18 +3781,6 @@ function KazeLarge:CreateWindow(cfg)
 					sClick.AutoButtonColor = false
 					sClick.Parent = sHeader
 					sClick.MouseButton1Click:Connect(function() sSetOpen(not sOpen, false) end)
-					sClick.MouseEnter:Connect(function()
-						if sOpen then return end
-						if sStTween then sStTween:Cancel() end
-						sStTween = TweenService:Create(sSt, T_FAST, { Color = C.Line, Transparency = 0.15 })
-						sStTween:Play()
-					end)
-					sClick.MouseLeave:Connect(function()
-						if sOpen then return end
-						if sStTween then sStTween:Cancel() end
-						sStTween = TweenService:Create(sSt, T_FAST, { Color = C.Line, Transparency = 0.45 })
-						sStTween:Play()
-					end)
 					local sOrder = 0
 					local sEntries = {}
 					local function sNext()
