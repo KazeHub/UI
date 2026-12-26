@@ -1,12 +1,13 @@
 --==============================================================================
--- KAZE•UI LARGE  v6.19.0  "SECTIONUI CARD REDESIGN"
---  • SectionUI now matches the reference: one rounded container, curved accent
---    left bar, header = icon + bold title + live count pill + chevron, and every
---    child element rendered as an inset rounded row.
---  • Live element-count badge updates as you add controls.
---  • Buttons inside a section become clean inset rows (no double card).
---  • Keeps: free drag, KazeSmall open button, measured exit dialog, GetFlag fix,
---    keybind EnumType fix, camera lock, resize, configs, search.
+-- KAZE•UI LARGE  v6.20.0
+--  • FIXED collapsed columns: the section accent rail was a scale-height child
+--    inside an AutomaticSize + UIListLayout card, creating a size feedback loop
+--    that zeroed every card in the column. The rail now lives on the wrapper
+--    (no layout) and mirrors the card height in explicit pixels.
+--  • SectionUI: rounded shell, full-height accent rail, icon + bold title +
+--    auto count badge + chevron, children rendered as inset rounded panels.
+--  • Keeps: free window drag, key.EnumType fix, raw-size open button, measured
+--    exit dialog, GetFlag false fix, no text truncation, camera lock, resize.
 --==============================================================================
 
 local Players = game:GetService("Players")
@@ -236,25 +237,20 @@ local function SetScrolling(obj, enabled)
 		cur = cur.Parent
 	end
 end
-
--- Hover helper now accepts explicit base / hover colors so card rows keep fill
-local function HoverRow(row, clickBtn, baseColor, baseTrans, hoverColor, hoverTrans)
-	baseColor = baseColor or C.CardHi
-	baseTrans = baseTrans or 1
-	hoverColor = hoverColor or baseColor
-	hoverTrans = hoverTrans or 0.45
-	row.BackgroundColor3 = baseColor
-	row.BackgroundTransparency = baseTrans
+local function HoverRow(row, clickBtn)
+	row.BackgroundColor3 = C.CardHi
+	row.BackgroundTransparency = (row:GetAttribute("KazePanel") == true) and 0.25 or 1
 	if clickBtn then
 		clickBtn.MouseEnter:Connect(function()
-			TweenService:Create(row, T_FAST, { BackgroundColor3 = hoverColor, BackgroundTransparency = hoverTrans }):Play()
+			local panel = row:GetAttribute("KazePanel") == true
+			TweenService:Create(row, T_FAST, { BackgroundTransparency = panel and 0.1 or 0.45 }):Play()
 		end)
 		clickBtn.MouseLeave:Connect(function()
-			TweenService:Create(row, T_FAST, { BackgroundColor3 = baseColor, BackgroundTransparency = baseTrans }):Play()
+			local panel = row:GetAttribute("KazePanel") == true
+			TweenService:Create(row, T_FAST, { BackgroundTransparency = panel and 0.25 or 1 }):Play()
 		end)
 	end
 end
-
 local function MakePill(parentFrame, mini)
 	local pill = Instance.new("Frame")
 	pill.AnchorPoint = Vector2.new(1, 0.5)
@@ -595,8 +591,6 @@ function KazeLarge:CreateWindow(cfg)
 	local function relayoutAll()
 		for _, fn in ipairs(relayoutFns) do pcall(fn) end
 	end
-
-	-- free drag: only 80px must stay visible
 	local KEEP_VISIBLE = 80
 	local function clampPosition(x, y, w, h, vp)
 		local minX = KEEP_VISIBLE - w
@@ -826,7 +820,7 @@ function KazeLarge:CreateWindow(cfg)
 	pagesHolder.ClipsDescendants = true
 	pagesHolder.Parent = content
 
-	--========================= OPEN BUTTON (KazeSmall style) ==================
+	--========================= OPEN BUTTON ====================================
 	local obCfg = type(cfg.OpenButton) == "table" and cfg.OpenButton or {}
 	local requestedOpenSize = obCfg.Size
 	local openW, openH = 60, 60
@@ -968,7 +962,7 @@ function KazeLarge:CreateWindow(cfg)
 		NotifGui:Destroy()
 	end
 
-	--========================= RED EXIT CONFIRM ===============================
+	--========================= EXIT CONFIRM ===================================
 	local InteractionBlocker = Instance.new("TextButton")
 	InteractionBlocker.Size = UDim2.fromScale(1, 1)
 	InteractionBlocker.BackgroundColor3 = Color3.new(0, 0, 0)
@@ -1166,7 +1160,7 @@ function KazeLarge:CreateWindow(cfg)
 	end
 	if showExitButton then bRed.MouseButton1Click:Connect(ShowCloseConfirm) end
 
-	-- window drag (free)
+	-- window drag
 	do
 		local dragging, dragStart, startPos = false, nil, nil
 		local moveConn, endConn
@@ -1203,7 +1197,7 @@ function KazeLarge:CreateWindow(cfg)
 		topBar.Destroying:Connect(stop)
 	end
 
-	-- orb drag (free)
+	-- orb drag
 	do
 		local dragInput, dragStart, startPos, moved = nil, nil, nil, false
 		local moveConn, endConn
@@ -1507,27 +1501,8 @@ function KazeLarge:CreateWindow(cfg)
 				local menuParent = ctx.menuParent
 				local register = ctx.register
 				local nextOrder = ctx.nextOrder
-				local cardRows = ctx.cardRows == true
-				local ROW_BG = C.CardHi:Lerp(C.Line, 0.45)
-				local ROW_HOVER = C.CardHi:Lerp(C.Line, 0.85)
+				local sectionSkin = contentFrame:GetAttribute("KazeSectionSkin") == true
 				local api = {}
-
-				local function dressRow(row)
-					if cardRows then
-						row.BackgroundColor3 = ROW_BG
-						row.BackgroundTransparency = 0
-						local cc = Instance.new("UICorner", row)
-						cc.CornerRadius = UD(0, 10)
-					end
-				end
-				local function rowHover(row, click)
-					if cardRows then
-						HoverRow(row, click, ROW_BG, 0, ROW_HOVER, 0)
-					else
-						HoverRow(row, click)
-					end
-				end
-
 				local function newRow(h)
 					local row = Instance.new("Frame")
 					row.Size = U2(1, 0, 0, h or 46)
@@ -1535,7 +1510,6 @@ function KazeLarge:CreateWindow(cfg)
 					row.ClipsDescendants = true
 					row.LayoutOrder = nextOrder()
 					row.Parent = contentFrame
-					dressRow(row)
 					return row
 				end
 				local function rowLabel(row, icon, title, reserve)
@@ -1562,7 +1536,6 @@ function KazeLarge:CreateWindow(cfg)
 					lb.Parent = row
 					return lb
 				end
-
 				function api:Toggle(t2)
 					t2 = t2 or {}
 					local state = t2.Default == true
@@ -1581,7 +1554,7 @@ function KazeLarge:CreateWindow(cfg)
 					click.BackgroundTransparency = 1
 					click.Text = ""
 					click.Parent = row
-					rowHover(row, click)
+					HoverRow(row, click)
 					click.MouseButton1Click:Connect(function()
 						applyState(not state, false)
 						if typeof(cb) == "function" then task.spawn(cb, state) end
@@ -1595,7 +1568,6 @@ function KazeLarge:CreateWindow(cfg)
 					RegFlag(t2.Flag, a.GetValue, function(v) a:SetValue(v) end)
 					return FinishElement(a, t2.Flag, row)
 				end
-
 				function api:Slider(sCfg)
 					sCfg = sCfg or {}
 					local minV = tonumber(sCfg.Min) or 0
@@ -1735,7 +1707,6 @@ function KazeLarge:CreateWindow(cfg)
 						end
 					end)
 				end
-
 				function api:Stepper(sCfg)
 					sCfg = sCfg or {}
 					local minV = tonumber(sCfg.Min) or 0
@@ -1797,7 +1768,6 @@ function KazeLarge:CreateWindow(cfg)
 					RegFlag(sCfg.Flag, a.GetValue, function(v) a:SetValue(v) end)
 					return FinishElement(a, sCfg.Flag, row)
 				end
-
 				function api:Button(bCfg)
 					bCfg = bCfg or {}
 					local cb = bCfg.Callback
@@ -1810,22 +1780,21 @@ function KazeLarge:CreateWindow(cfg)
 					row.ClipsDescendants = true
 					row.LayoutOrder = nextOrder()
 					row.Parent = contentFrame
-					dressRow(row)
 					local press = Instance.new("Frame")
 					press.AnchorPoint = Vector2.new(0.5, 0.5)
 					press.Position = UDim2.fromScale(0.5, 0.5)
 					press.Size = UDim2.new(1, -N(12), 1, -N(8))
 					press.BackgroundColor3 = C.CardHi
-					press.BackgroundTransparency = cardRows and 1 or 0.35
+					press.BackgroundTransparency = sectionSkin and 1 or 0.35
 					press.BorderSizePixel = 0
 					press.Parent = row
 					Instance.new("UICorner", press).CornerRadius = UD(0, 10)
 					local pSt = Instance.new("UIStroke", press)
 					pSt.Thickness = TH(1)
 					pSt.Color = C.Line
-					pSt.Transparency = cardRows and 1 or 0.25
-					local scaleTarget = cardRows and row or press
-					local pressScale = Instance.new("UIScale", scaleTarget)
+					pSt.Transparency = 0.25
+					pSt.Enabled = not sectionSkin
+					local pressScale = Instance.new("UIScale", press)
 					pressScale.Scale = 1
 					local LEFT = N(16)
 					local titleLab = Instance.new("TextLabel")
@@ -1864,7 +1833,6 @@ function KazeLarge:CreateWindow(cfg)
 					arrow.Image = isLocked and LOCK_ICON or ARROW_ICON
 					arrow.ImageColor3 = C.Muted
 					arrow.ZIndex = 3
-					arrow.Visible = (not cardRows) or isLocked
 					arrow.Parent = press
 					local click = Instance.new("TextButton")
 					click.Size = UDim2.fromScale(1, 1)
@@ -1877,8 +1845,7 @@ function KazeLarge:CreateWindow(cfg)
 						local W = row.AbsoluteSize.X
 						if W <= 0 then W = N(320) end
 						local pressW = math.max(80, W - N(12))
-						local rightReserve = (cardRows and not isLocked) and N(16) or N(36)
-						local textW = math.max(50, pressW - LEFT - rightReserve)
+						local textW = math.max(50, pressW - LEFT - N(36))
 						local tSz = MeasureText(titleLab.Text, TS(13), Enum.Font.GothamBold, textW)
 						local tH = math.max(N(18), math.ceil(tSz.Y))
 						local dH = 0
@@ -1902,8 +1869,8 @@ function KazeLarge:CreateWindow(cfg)
 					task.defer(layout)
 					local hovering = false
 					local function paintHover(on)
-						if cardRows then
-							TweenService:Create(row, T_FAST, { BackgroundColor3 = on and ROW_HOVER or ROW_BG }):Play()
+						if sectionSkin then
+							TweenService:Create(row, T_FAST, { BackgroundTransparency = on and 0.1 or 0.25 }):Play()
 						else
 							TweenService:Create(press, T_FAST, { BackgroundTransparency = on and 0.08 or 0.35 }):Play()
 							TweenService:Create(pSt, T_FAST, { Color = on and KazeLarge.Accent or C.Line, Transparency = on and 0 or 0.25 }):Play()
@@ -1941,7 +1908,7 @@ function KazeLarge:CreateWindow(cfg)
 						end
 					end)
 					table.insert(accentCallbacks, function(c)
-						if typeof(c) == "Color3" and hovering and not cardRows then pSt.Color = c end
+						if typeof(c) == "Color3" and hovering and not sectionSkin then pSt.Color = c end
 					end)
 					register(row, title)
 					local a = {
@@ -1954,12 +1921,10 @@ function KazeLarge:CreateWindow(cfg)
 						SetLocked = function(_, s)
 							isLocked = s ~= false
 							arrow.Image = isLocked and LOCK_ICON or ARROW_ICON
-							arrow.Visible = (not cardRows) or isLocked
 							if isLocked then
 								hovering = false
 								paintHover(false)
 							end
-							layout()
 						end,
 						Fire = function()
 							if not isLocked and typeof(cb) == "function" then task.spawn(cb) end
@@ -1972,7 +1937,6 @@ function KazeLarge:CreateWindow(cfg)
 						end
 					end)
 				end
-
 				function api:Paragraph(pCfg)
 					pCfg = pCfg or {}
 					local row = Instance.new("Frame")
@@ -1982,7 +1946,6 @@ function KazeLarge:CreateWindow(cfg)
 					row.ClipsDescendants = true
 					row.LayoutOrder = nextOrder()
 					row.Parent = contentFrame
-					dressRow(row)
 					local rp = Instance.new("UIPadding", row)
 					rp.PaddingTop = UD(0, 10)
 					rp.PaddingBottom = UD(0, 12)
@@ -2025,7 +1988,6 @@ function KazeLarge:CreateWindow(cfg)
 					end }
 					return FinishElement(a, nil, row)
 				end
-
 				function api:Label(txt)
 					local row = Instance.new("Frame")
 					row.Size = UDim2.new(1, 0, 0, 0)
@@ -2034,7 +1996,6 @@ function KazeLarge:CreateWindow(cfg)
 					row.ClipsDescendants = true
 					row.LayoutOrder = nextOrder()
 					row.Parent = contentFrame
-					dressRow(row)
 					local rp = Instance.new("UIPadding", row)
 					rp.PaddingTop = UD(0, 9)
 					rp.PaddingBottom = UD(0, 9)
@@ -2056,7 +2017,6 @@ function KazeLarge:CreateWindow(cfg)
 					register(row, txt)
 					return FinishElement({ Frame = row, SetText = function(_, t) lb.Text = tostring(t or "") end }, nil, row)
 				end
-
 				function api:Separator()
 					local row = Instance.new("Frame")
 					row.Size = U2(1, 0, 0, 6)
@@ -2066,7 +2026,6 @@ function KazeLarge:CreateWindow(cfg)
 					register(row, "")
 					return FinishElement({ Frame = row }, nil, row)
 				end
-
 				function api:TextBox(tbCfg)
 					tbCfg = tbCfg or {}
 					local cb = tbCfg.Callback
@@ -2105,7 +2064,6 @@ function KazeLarge:CreateWindow(cfg)
 					RegFlag(tbCfg.Flag, a.GetValue, function(v) a:SetValue(v) end)
 					return FinishElement(a, tbCfg.Flag, row)
 				end
-
 				function api:Dropdown(dCfg)
 					dCfg = dCfg or {}
 					local opts = type(dCfg.Options) == "table" and dCfg.Options or {}
@@ -2278,7 +2236,7 @@ function KazeLarge:CreateWindow(cfg)
 					click.BackgroundTransparency = 1
 					click.Text = ""
 					click.Parent = row
-					rowHover(row, click)
+					HoverRow(row, click)
 					click.MouseButton1Click:Connect(function()
 						open = not open
 						menu.Visible = open
@@ -2312,7 +2270,6 @@ function KazeLarge:CreateWindow(cfg)
 					RegFlag(dCfg.Flag, a.GetValue, function(v) a:SetValue(v) end)
 					return FinishElement(a, dCfg.Flag, row)
 				end
-
 				function api:BoxDropdown(bCfg)
 					bCfg = bCfg or {}
 					local isMulti = bCfg.Multi == true
@@ -2775,7 +2732,7 @@ function KazeLarge:CreateWindow(cfg)
 					click.BackgroundTransparency = 1
 					click.Text = ""
 					click.Parent = row
-					rowHover(row, click)
+					HoverRow(row, click)
 					click.MouseButton1Click:Connect(function()
 						if isLocked then return end
 						open = not open
@@ -2852,7 +2809,6 @@ function KazeLarge:CreateWindow(cfg)
 						for _, cn in ipairs(liveConns) do pcall(function() cn:Disconnect() end) end
 					end)
 				end
-
 				function api:MultiSelect(mCfg)
 					mCfg = mCfg or {}
 					local opts = type(mCfg.Options) == "table" and mCfg.Options or {}
@@ -2865,7 +2821,6 @@ function KazeLarge:CreateWindow(cfg)
 					row.ClipsDescendants = true
 					row.LayoutOrder = nextOrder()
 					row.Parent = contentFrame
-					dressRow(row)
 					local rp = Instance.new("UIPadding", row)
 					rp.PaddingTop = UD(0, 10)
 					rp.PaddingBottom = UD(0, 12)
@@ -2980,7 +2935,6 @@ function KazeLarge:CreateWindow(cfg)
 					RegFlag(mCfg.Flag, a.GetValue, function(v) a:SetValue(v) end)
 					return FinishElement(a, mCfg.Flag, row)
 				end
-
 				function api:Keybind(kCfg)
 					kCfg = kCfg or {}
 					local key = kCfg.Default or Enum.KeyCode.Unknown
@@ -3078,7 +3032,6 @@ function KazeLarge:CreateWindow(cfg)
 						if bindConn then bindConn:Disconnect() end
 					end)
 				end
-
 				function api:ColorPicker(cCfg)
 					cCfg = cCfg or {}
 					local col = typeof(cCfg.Default) == "Color3" and cCfg.Default or Color3.new(1, 1, 1)
@@ -3304,7 +3257,7 @@ function KazeLarge:CreateWindow(cfg)
 					click2.BackgroundTransparency = 1
 					click2.Text = ""
 					click2.Parent = row
-					rowHover(row, click2)
+					HoverRow(row, click2)
 					click2.MouseButton1Click:Connect(function()
 						open = not open
 						panel.Visible = open
@@ -3329,7 +3282,6 @@ function KazeLarge:CreateWindow(cfg)
 					end)
 					return FinishElement(a, cCfg.Flag, row)
 				end
-
 				function api:CheckboxRow(cCfg)
 					cCfg = cCfg or {}
 					local opts = type(cCfg.Options) == "table" and cCfg.Options or {}
@@ -3342,7 +3294,6 @@ function KazeLarge:CreateWindow(cfg)
 					row.ClipsDescendants = true
 					row.LayoutOrder = nextOrder()
 					row.Parent = contentFrame
-					dressRow(row)
 					local rp = Instance.new("UIPadding", row)
 					rp.PaddingTop = UD(0, 10)
 					rp.PaddingBottom = UD(0, 10)
@@ -3460,7 +3411,6 @@ function KazeLarge:CreateWindow(cfg)
 					a.OnChanged = function(_, fn) cb = ChainCallback(cb, fn) end
 					return FinishElement(a, nil, row)
 				end
-
 				return api
 			end
 
@@ -3504,6 +3454,7 @@ function KazeLarge:CreateWindow(cfg)
 				hTxt.TextXAlignment = Enum.TextXAlignment.Left
 				hTxt.TextYAlignment = Enum.TextYAlignment.Center
 				hTxt.TextWrapped = true
+				hTxt.TextTruncate = Enum.TextTruncate.None
 				hTxt.TextColor3 = C.Muted
 				hTxt.Text = string.upper(tostring(gCfg.Title or "GROUP"))
 				hTxt.Parent = header
@@ -3634,8 +3585,8 @@ function KazeLarge:CreateWindow(cfg)
 				groupApi.Entries = entries
 
 				--==========================================================
-				-- SECTIONUI v6.19 — rounded container + curved accent bar +
-				-- icon/title/count-pill header + inset rounded child rows
+				-- SECTIONUI — rail lives on the wrapper (no layout) and uses
+				-- explicit pixel height, so it can never collapse the card.
 				--==========================================================
 				function groupApi:SectionUI(sCfg)
 					sCfg = sCfg or {}
@@ -3650,109 +3601,109 @@ function KazeLarge:CreateWindow(cfg)
 					sectionWrapper.LayoutOrder = nextOrder()
 					sectionWrapper.Parent = content
 
-					-- one rounded container; clipping makes the left bar curve
 					local sectionBox = Instance.new("Frame")
 					sectionBox.Size = UDim2.new(1, -N(12), 0, 0)
 					sectionBox.AutomaticSize = Enum.AutomaticSize.Y
 					sectionBox.AnchorPoint = Vector2.new(0.5, 0)
 					sectionBox.Position = UDim2.new(0.5, 0, 0, 0)
 					sectionBox.BackgroundColor3 = C.CardHi
-					sectionBox.BackgroundTransparency = 0
+					sectionBox.BackgroundTransparency = 0.55
 					sectionBox.BorderSizePixel = 0
 					sectionBox.ClipsDescendants = true
 					sectionBox.Parent = sectionWrapper
-					Instance.new("UICorner", sectionBox).CornerRadius = UD(0, 14)
-					local boxStroke = Instance.new("UIStroke", sectionBox)
-					boxStroke.Thickness = TH(1)
-					boxStroke.Color = C.Line
-					boxStroke.Transparency = 0.6
+					Instance.new("UICorner", sectionBox).CornerRadius = UD(0, 16)
 
 					local boxList = Instance.new("UIListLayout", sectionBox)
 					boxList.SortOrder = Enum.SortOrder.LayoutOrder
 					boxList.Padding = UD(0, 0)
 
-					-- curved accent left bar (full container height)
-					local sLeftBar = Instance.new("Frame")
-					sLeftBar.BorderSizePixel = 0
-					sLeftBar.Position = U2(0, 0, 0, 0)
-					sLeftBar.Size = U2(0, 3, 1, 0)
-					sLeftBar.BackgroundColor3 = KazeLarge.Accent
-					sLeftBar.BackgroundTransparency = 1
-					sLeftBar.ZIndex = 3
-					sLeftBar.Parent = sectionBox
+					local rail = Instance.new("Frame")
+					rail.Name = "AccentRail"
+					rail.AnchorPoint = Vector2.new(0, 0)
+					rail.Position = UDim2.new(0, N(6), 0, 0)
+					rail.Size = UDim2.new(0, TH(3), 0, 0)
+					rail.BorderSizePixel = 0
+					rail.BackgroundColor3 = KazeLarge.Accent
+					rail.BackgroundTransparency = 1
+					rail.ZIndex = 4
+					rail.Parent = sectionWrapper
+					Instance.new("UICorner", rail).CornerRadius = UDim.new(1, 0)
 					table.insert(accentCallbacks, function(c)
-						if typeof(c) == "Color3" then sLeftBar.BackgroundColor3 = c end
+						if typeof(c) == "Color3" then rail.BackgroundColor3 = c end
 					end)
 
-					-- header
+					local railSyncing = false
+					local function syncRail()
+						if railSyncing or not sectionBox.Parent then return end
+						railSyncing = true
+						local h = math.max(0, math.floor(sectionBox.AbsoluteSize.Y + 0.5))
+						rail.Size = UDim2.new(0, TH(3), 0, h)
+						railSyncing = false
+					end
+					sectionBox:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncRail)
+					task.defer(syncRail)
+
 					local sHeader = Instance.new("Frame")
-					sHeader.Size = U2(1, 0, 0, sDesc and 52 or 46)
+					sHeader.Size = U2(1, 0, 0, sDesc and 52 or 48)
 					sHeader.BackgroundTransparency = 1
 					sHeader.LayoutOrder = 1
 					sHeader.Parent = sectionBox
 
-					local hIcon = Instance.new("ImageLabel")
-					hIcon.AnchorPoint = Vector2.new(0, 0.5)
-					hIcon.Position = U2(0, 16, 0.5, 0)
-					hIcon.Size = U2(0, 17, 0, 17)
-					hIcon.BackgroundTransparency = 1
-					hIcon.Image = ResolveIcon(sIcon)
-					hIcon.ImageColor3 = C.Dim
-					hIcon.ScaleType = Enum.ScaleType.Fit
-					hIcon.Parent = sHeader
-
-					local textHolder = Instance.new("Frame")
-					textHolder.AnchorPoint = Vector2.new(0, 0.5)
-					textHolder.Position = U2(0, 42, 0.5, 0)
-					textHolder.Size = U2(1, -110, 0, 0)
-					textHolder.AutomaticSize = Enum.AutomaticSize.Y
-					textHolder.BackgroundTransparency = 1
-					textHolder.Parent = sHeader
-					local thList = Instance.new("UIListLayout", textHolder)
-					thList.SortOrder = Enum.SortOrder.LayoutOrder
-					thList.Padding = UD(0, 2)
-
-					local titleRow = Instance.new("Frame")
-					titleRow.Size = U2(0, 0, 0, 20)
-					titleRow.AutomaticSize = Enum.AutomaticSize.X
-					titleRow.BackgroundTransparency = 1
-					titleRow.LayoutOrder = 1
-					titleRow.Parent = textHolder
-					local trList = Instance.new("UIListLayout", titleRow)
-					trList.FillDirection = Enum.FillDirection.Horizontal
-					trList.VerticalAlignment = Enum.VerticalAlignment.Center
-					trList.SortOrder = Enum.SortOrder.LayoutOrder
-					trList.Padding = UD(0, 10)
+					local sIconImg = Instance.new("ImageLabel")
+					sIconImg.AnchorPoint = Vector2.new(0, 0.5)
+					sIconImg.Position = U2(0, 16, 0.5, 0)
+					sIconImg.Size = U2(0, 16, 0, 16)
+					sIconImg.BackgroundTransparency = 1
+					sIconImg.Image = ResolveIcon(sIcon)
+					sIconImg.ImageColor3 = C.Muted
+					sIconImg.ScaleType = Enum.ScaleType.Fit
+					sIconImg.Parent = sHeader
 
 					local sTitleLab = Instance.new("TextLabel")
-					sTitleLab.Size = U2(0, 0, 1, 0)
-					sTitleLab.AutomaticSize = Enum.AutomaticSize.X
+					sTitleLab.AnchorPoint = Vector2.new(0, 0.5)
+					sTitleLab.Size = U2(1, -112, 0, 20)
+					sTitleLab.Position = U2(0, 42, 0.5, sDesc and -9 or 0)
 					sTitleLab.BackgroundTransparency = 1
 					sTitleLab.Text = sTitle
 					sTitleLab.Font = Enum.Font.GothamBold
 					sTitleLab.TextSize = TS(15)
 					sTitleLab.TextXAlignment = Enum.TextXAlignment.Left
 					sTitleLab.TextYAlignment = Enum.TextYAlignment.Center
-					sTitleLab.TextTruncate = Enum.TextTruncate.AtEnd
+					sTitleLab.TextWrapped = true
+					sTitleLab.TextTruncate = Enum.TextTruncate.None
 					sTitleLab.TextColor3 = C.Text
-					sTitleLab.LayoutOrder = 1
-					sTitleLab.Parent = titleRow
-					local titleCap = Instance.new("UISizeConstraint", sTitleLab)
-					titleCap.MaxSize = Vector2.new(N(240), N(22))
+					sTitleLab.Parent = sHeader
 
-					-- live count pill
+					if sDesc then
+						local dLab = Instance.new("TextLabel")
+						dLab.AnchorPoint = Vector2.new(0, 0.5)
+						dLab.Size = U2(1, -112, 0, 14)
+						dLab.Position = U2(0, 42, 0.5, 10)
+						dLab.BackgroundTransparency = 1
+						dLab.Text = sDesc
+						dLab.Font = Enum.Font.GothamMedium
+						dLab.TextSize = TS(11)
+						dLab.TextXAlignment = Enum.TextXAlignment.Left
+						dLab.TextYAlignment = Enum.TextYAlignment.Center
+						dLab.TextWrapped = true
+						dLab.TextTruncate = Enum.TextTruncate.None
+						dLab.TextColor3 = C.Muted
+						dLab.Parent = sHeader
+					end
+
 					local sBadge = Instance.new("Frame")
-					sBadge.Size = U2(0, 0, 0, 18)
+					sBadge.AnchorPoint = Vector2.new(1, 0.5)
+					sBadge.Position = U2(1, -40, 0.5, 0)
+					sBadge.Size = U2(0, 0, 0, 20)
 					sBadge.AutomaticSize = Enum.AutomaticSize.X
-					sBadge.BackgroundColor3 = C.LineSoft
+					sBadge.BackgroundColor3 = C.Line
+					sBadge.BackgroundTransparency = 0.35
 					sBadge.BorderSizePixel = 0
-					sBadge.LayoutOrder = 2
-					sBadge.Visible = false
-					sBadge.Parent = titleRow
+					sBadge.Parent = sHeader
 					Instance.new("UICorner", sBadge).CornerRadius = UDim.new(1, 0)
-					local bPad = Instance.new("UIPadding", sBadge)
-					bPad.PaddingLeft = UD(0, 9)
-					bPad.PaddingRight = UD(0, 9)
+					local sBadgePad = Instance.new("UIPadding", sBadge)
+					sBadgePad.PaddingLeft = UD(0, 9)
+					sBadgePad.PaddingRight = UD(0, 9)
 					local sBadgeLabel = Instance.new("TextLabel")
 					sBadgeLabel.Size = U2(0, 0, 1, 0)
 					sBadgeLabel.AutomaticSize = Enum.AutomaticSize.X
@@ -3764,25 +3715,10 @@ function KazeLarge:CreateWindow(cfg)
 					sBadgeLabel.TextXAlignment = Enum.TextXAlignment.Center
 					sBadgeLabel.Parent = sBadge
 
-					if sDesc then
-						local dLab = Instance.new("TextLabel")
-						dLab.Size = U2(1, 0, 0, 14)
-						dLab.BackgroundTransparency = 1
-						dLab.Text = sDesc
-						dLab.Font = Enum.Font.GothamMedium
-						dLab.TextSize = TS(11)
-						dLab.TextXAlignment = Enum.TextXAlignment.Left
-						dLab.TextYAlignment = Enum.TextYAlignment.Center
-						dLab.TextTruncate = Enum.TextTruncate.AtEnd
-						dLab.TextColor3 = C.Muted
-						dLab.LayoutOrder = 2
-						dLab.Parent = textHolder
-					end
-
 					local sChev = Instance.new("ImageLabel")
 					sChev.AnchorPoint = Vector2.new(1, 0.5)
 					sChev.Position = U2(1, -16, 0.5, 0)
-					sChev.Size = U2(0, 16, 0, 16)
+					sChev.Size = U2(0, 15, 0, 15)
 					sChev.BackgroundTransparency = 1
 					sChev.ScaleType = Enum.ScaleType.Fit
 					sChev.Image = CHEVRON_ICON
@@ -3790,7 +3726,6 @@ function KazeLarge:CreateWindow(cfg)
 					sChev.ImageColor3 = C.Dim
 					sChev.Parent = sHeader
 
-					-- content: inset rounded rows
 					local sClip = Instance.new("Frame")
 					sClip.Size = UDim2.new(1, 0, 0, 0)
 					sClip.BackgroundTransparency = 1
@@ -3802,18 +3737,19 @@ function KazeLarge:CreateWindow(cfg)
 					sContent.Size = UDim2.new(1, 0, 0, 0)
 					sContent.AutomaticSize = Enum.AutomaticSize.Y
 					sContent.BackgroundTransparency = 1
+					sContent:SetAttribute("KazeSectionSkin", true)
 					sContent.Parent = sClip
 					local sList = Instance.new("UIListLayout", sContent)
 					sList.SortOrder = Enum.SortOrder.LayoutOrder
 					sList.Padding = UD(0, 8)
 					local sPad = Instance.new("UIPadding", sContent)
 					sPad.PaddingTop = UD(0, 2)
-					sPad.PaddingBottom = UD(0, 10)
-					sPad.PaddingLeft = UD(0, 10)
-					sPad.PaddingRight = UD(0, 10)
+					sPad.PaddingBottom = UD(0, 14)
+					sPad.PaddingLeft = UD(0, 14)
+					sPad.PaddingRight = UD(0, 14)
 
 					local sOpen = false
-					local sTween = nil
+					local sTween, railTween = nil, nil
 					local function sSetClip(open, instant)
 						if sTween then sTween:Cancel() sTween = nil end
 						if open then
@@ -3842,30 +3778,28 @@ function KazeLarge:CreateWindow(cfg)
 							end
 						end
 					end
-
-					local sBarTween = nil
 					local function sPaint(instant)
-						if sBarTween then sBarTween:Cancel() sBarTween = nil end
-						local targetTrans = sOpen and 0 or 1
+						if railTween then railTween:Cancel() railTween = nil end
+						local target = sOpen and 0 or 1
 						if instant then
-							sLeftBar.BackgroundTransparency = targetTrans
+							rail.BackgroundTransparency = target
 						else
-							sBarTween = TweenService:Create(sLeftBar, T_FAST, { BackgroundTransparency = targetTrans })
-							sBarTween:Play()
+							railTween = TweenService:Create(rail, T_FAST, { BackgroundTransparency = target })
+							railTween:Play()
 						end
-						sChev.ImageColor3 = sOpen and C.Muted or C.Dim
-						boxStroke.Transparency = sOpen and 0.35 or 0.6
+						sChev.ImageColor3 = sOpen and C.Text or C.Dim
 					end
 					local function sSetOpen(v, instant)
 						v = v ~= false
 						if sOpen == v then return end
 						sOpen = v
 						sSetClip(sOpen, instant == true)
-						TweenService:Create(sChev, T_SPRING, { Rotation = sOpen and 180 or 0 }):Play()
+						sChev.Rotation = sOpen and 180 or 0
 						sPaint(instant == true)
+						task.defer(syncRail)
 					end
 					sPaint(true)
-					table.insert(visualRefreshFns, function() sPaint(true) end)
+					table.insert(visualRefreshFns, function() sPaint(true) syncRail() end)
 
 					local sClick = Instance.new("TextButton")
 					sClick.Size = UDim2.fromScale(1, 1)
@@ -3874,30 +3808,31 @@ function KazeLarge:CreateWindow(cfg)
 					sClick.AutoButtonColor = false
 					sClick.Parent = sHeader
 					sClick.MouseButton1Click:Connect(function() sSetOpen(not sOpen, false) end)
-					sClick.MouseEnter:Connect(function()
-						if sOpen then return end
-						TweenService:Create(boxStroke, T_FAST, { Transparency = 0.3 }):Play()
-					end)
-					sClick.MouseLeave:Connect(function()
-						if sOpen then return end
-						TweenService:Create(boxStroke, T_FAST, { Transparency = 0.6 }):Play()
-					end)
 
 					local sOrder = 0
 					local sEntries = {}
-					local sCount = 0
 					local function sNext()
 						sOrder = sOrder + 1
 						return sOrder
 					end
+					local function refreshBadge()
+						sBadgeLabel.Text = tostring(#sEntries)
+					end
 					local function sRegister(row, title, extras)
+						row:SetAttribute("KazePanel", true)
+						row.BackgroundColor3 = C.CardHi
+						row.BackgroundTransparency = 0.25
+						if not row:FindFirstChildOfClass("UICorner") then
+							Instance.new("UICorner", row).CornerRadius = UD(0, 12)
+						end
 						local e = register(row, title, extras)
 						table.insert(sEntries, e)
-						sCount = sCount + 1
-						sBadgeLabel.Text = tostring(sCount)
-						sBadge.Visible = sCount > 0
+						refreshBadge()
+						task.defer(syncRail)
 						return e
 					end
+					refreshBadge()
+
 					local sectionRec = {
 						Card = sectionWrapper,
 						Entries = sEntries,
@@ -3906,17 +3841,12 @@ function KazeLarge:CreateWindow(cfg)
 					}
 					table.insert(tabObj.Groups, sectionRec)
 
-					local secApi = BuildElements({
-						content = sContent,
-						menuParent = sContent,
-						register = sRegister,
-						nextOrder = sNext,
-						cardRows = true,
-					})
+					local secApi = BuildElements({ content = sContent, menuParent = sContent, register = sRegister, nextOrder = sNext })
 					secApi.Frame = sectionWrapper
 					secApi.SetOpen = function(_, v, instant) sSetOpen(v, instant) end
 					secApi.ToggleOpen = function(_) sSetOpen(not sOpen, false) end
 					secApi.IsOpen = function(_) return sOpen end
+					secApi.SetBadge = function(_, v) sBadgeLabel.Text = tostring(v) end
 					secApi.SetVisible = ElementSetVisible
 					secApi.Destroy = ElementDestroy
 					return secApi
