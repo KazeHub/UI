@@ -1,11 +1,18 @@
 --==============================================================================
--- KAZE•UI LARGE  v6.21.0  "REAL AVATARS + STABLE SECTIONS"
---  • FIXED blank/white-circle player tiles: avatars now load through
---    Players:GetUserThumbnailAsync (cached + retried), with an immediate
---    rbxthumb fallback, so real headshots appear instead of placeholders.
---  • Keeps: free window drag, key.EnumType fix, raw-size open button,
---    measured exit dialog, GetFlag false fix, stable SectionUI accent rail,
---    panel-skin rows, no text truncation, camera lock, resize, configs.
+-- KAZE•UI LARGE  v6.22.0  "BOXDROPDOWN ICON ENGINE"
+--  • FIXED player tiles showing blank/white circles: Player instances were
+--    being routed into the Tool branch (FindToolForIcon recursed into the
+--    player's Backpack and returned a weapon). Players now resolve to avatars
+--    FIRST, and tool lookup explicitly refuses Player objects.
+--  • Avatar pipeline: cache → instant rbxthumb → GetUserThumbnailAsync (retry)
+--    → IsLoaded watchdog swaps to a muted user glyph instead of a white blob.
+--  • Tool pipeline hardened: strips scripts/FX, anchors parts, un-hides fully
+--    transparent handles only when nothing else is renderable, validates the
+--    bounding box, preloads meshes, and falls back to TextureId / Fallback icon.
+--  • OptionIcon now preserves Fallback for Tool specs.
+--  • Tile icon shape: circular for avatars, rounded-square for tools/icons.
+--  • Keeps: free drag, EnumType keybinds, raw-size open button, measured exit
+--    dialog, GetFlag false fix, stable SectionUI rail + panel rows, no truncation.
 --==============================================================================
 
 local Players = game:GetService("Players")
@@ -14,6 +21,7 @@ local UIS = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
 local TextService = game:GetService("TextService")
 local StatsService = game:GetService("Stats")
+local ContentProvider = game:GetService("ContentProvider")
 local LP = Players.LocalPlayer
 
 local parent
@@ -131,54 +139,6 @@ local function ResolveIcon(id)
 	return r ~= "" and r or FALLBACK_ICON
 end
 
---============================ AVATAR LOADER (FIX) =============================
-local AvatarCache = {}
-local AvatarPending = {}
-local function LoadAvatar(iconImg, userId)
-	userId = tonumber(userId)
-	if not userId or userId <= 0 then return end
-	iconImg:SetAttribute("KazeFullColor", true)
-	iconImg.ImageColor3 = Color3.new(1, 1, 1)
-	iconImg.ScaleType = Enum.ScaleType.Crop
-
-	local cached = AvatarCache[userId]
-	if cached then
-		iconImg.Image = cached
-		return
-	end
-
-	-- immediate fallback so a face shows even before the async request resolves
-	iconImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. userId .. "&w=150&h=150"
-
-	if AvatarPending[userId] then
-		table.insert(AvatarPending[userId], iconImg)
-		return
-	end
-	AvatarPending[userId] = { iconImg }
-
-	task.spawn(function()
-		local content
-		for attempt = 1, 3 do
-			local ok, res = pcall(function()
-				return Players:GetUserThumbnailAsync(userId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
-			end)
-			if ok and type(res) == "string" and res ~= "" then
-				content = res
-				break
-			end
-			task.wait(0.35 * attempt)
-		end
-		local waiters = AvatarPending[userId] or {}
-		AvatarPending[userId] = nil
-		if content then
-			AvatarCache[userId] = content
-			for _, img in ipairs(waiters) do
-				if img.Parent then img.Image = content end
-			end
-		end
-	end)
-end
-
 --==================== INTEGER PIXEL METRICS ===================================
 local DESIGN_W, DESIGN_H = 960, 620
 local SCALE = 1
@@ -243,6 +203,76 @@ KazeLarge.Flags = {}
 KazeLarge._AccentSetters = {}
 KazeLarge._Windows = {}
 
+--============================ AVATAR ENGINE ===================================
+local AvatarCache, AvatarPending = {}, {}
+local function PaintAvatarPlaceholder(iconImg)
+	iconImg.Image = ResolveIcon("user")
+	iconImg.ImageColor3 = C.Dim
+	iconImg.ScaleType = Enum.ScaleType.Fit
+	iconImg:SetAttribute("KazeFullColor", nil)
+end
+local function LoadAvatar(iconImg, userId)
+	userId = tonumber(userId)
+	if not userId or userId <= 0 then
+		PaintAvatarPlaceholder(iconImg)
+		return
+	end
+	iconImg.ScaleType = Enum.ScaleType.Crop
+	local cached = AvatarCache[userId]
+	if cached then
+		iconImg.Image = cached
+		iconImg.ImageColor3 = Color3.new(1, 1, 1)
+		iconImg:SetAttribute("KazeFullColor", true)
+		return
+	end
+
+	iconImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. userId .. "&w=150&h=150"
+	iconImg.ImageColor3 = Color3.new(1, 1, 1)
+	iconImg:SetAttribute("KazeFullColor", true)
+
+	-- never leave a blank white disc on screen
+	task.delay(1.4, function()
+		if not iconImg.Parent then return end
+		if AvatarCache[userId] then return end
+		local loaded = false
+		pcall(function() loaded = iconImg.IsLoaded end)
+		if not loaded then PaintAvatarPlaceholder(iconImg) end
+	end)
+
+	if AvatarPending[userId] then
+		table.insert(AvatarPending[userId], iconImg)
+		return
+	end
+	AvatarPending[userId] = { iconImg }
+
+	task.spawn(function()
+		local content
+		for attempt = 1, 3 do
+			local ok, res = pcall(function()
+				return Players:GetUserThumbnailAsync(userId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+			end)
+			if ok and type(res) == "string" and res ~= "" then
+				content = res
+				break
+			end
+			task.wait(0.3 * attempt)
+		end
+		local waiters = AvatarPending[userId] or {}
+		AvatarPending[userId] = nil
+		if not content then return end
+		AvatarCache[userId] = content
+		for _, img in ipairs(waiters) do
+			if img.Parent then
+				img.Image = content
+				img.ImageColor3 = Color3.new(1, 1, 1)
+				img.ScaleType = Enum.ScaleType.Crop
+				img:SetAttribute("KazeFullColor", true)
+			end
+		end
+	end)
+end
+
+--============================ HELPERS =========================================
 local function RegFlag(flag, get, set)
 	if flag and flag ~= "" then KazeLarge.Flags[tostring(flag)] = { Get = get, Set = set } end
 end
@@ -636,10 +666,8 @@ function KazeLarge:CreateWindow(cfg)
 	end
 	local KEEP_VISIBLE = 80
 	local function clampPosition(x, y, w, h, vp)
-		local minX = KEEP_VISIBLE - w
-		local maxX = vp.X - KEEP_VISIBLE
-		local minY = KEEP_VISIBLE - h
-		local maxY = vp.Y - KEEP_VISIBLE
+		local minX, maxX = KEEP_VISIBLE - w, vp.X - KEEP_VISIBLE
+		local minY, maxY = KEEP_VISIBLE - h, vp.Y - KEEP_VISIBLE
 		if minX > maxX then minX, maxX = maxX, minX end
 		if minY > maxY then minY, maxY = maxY, minY end
 		return math.clamp(x, minX, maxX), math.clamp(y, minY, maxY)
@@ -1164,24 +1192,14 @@ function KazeLarge:CreateWindow(cfg)
 			TweenService:Create(cancelBtn, T_FAST, { BackgroundTransparency = 0.5 }):Play()
 			TweenService:Create(cSt2, T_FAST, { Transparency = 0.3, Color = C.Line }):Play()
 		end)
-		cancelBtn.MouseButton1Down:Connect(function()
-			TweenService:Create(cancelScale, T_FAST, { Scale = 0.95 }):Play()
-		end)
-		cancelBtn.MouseButton1Up:Connect(function()
-			TweenService:Create(cancelScale, T_SPRING, { Scale = 1 }):Play()
-		end)
+		cancelBtn.MouseButton1Down:Connect(function() TweenService:Create(cancelScale, T_FAST, { Scale = 0.95 }):Play() end)
+		cancelBtn.MouseButton1Up:Connect(function() TweenService:Create(cancelScale, T_SPRING, { Scale = 1 }):Play() end)
 		confirmBtn.MouseEnter:Connect(function()
 			TweenService:Create(confirmBtn, T_FAST, { BackgroundColor3 = Color3.fromRGB(252, 105, 105) }):Play()
 		end)
-		confirmBtn.MouseLeave:Connect(function()
-			TweenService:Create(confirmBtn, T_FAST, { BackgroundColor3 = C.Red }):Play()
-		end)
-		confirmBtn.MouseButton1Down:Connect(function()
-			TweenService:Create(confirmScale, T_FAST, { Scale = 0.95 }):Play()
-		end)
-		confirmBtn.MouseButton1Up:Connect(function()
-			TweenService:Create(confirmScale, T_SPRING, { Scale = 1 }):Play()
-		end)
+		confirmBtn.MouseLeave:Connect(function() TweenService:Create(confirmBtn, T_FAST, { BackgroundColor3 = C.Red }):Play() end)
+		confirmBtn.MouseButton1Down:Connect(function() TweenService:Create(confirmScale, T_FAST, { Scale = 0.95 }):Play() end)
+		confirmBtn.MouseButton1Up:Connect(function() TweenService:Create(confirmScale, T_SPRING, { Scale = 1 }):Play() end)
 
 		TweenService:Create(dlg, T_SPRING, { Position = UDim2.fromScale(0.5, 0.5) }):Play()
 
@@ -1430,6 +1448,7 @@ function KazeLarge:CreateWindow(cfg)
 		lbl.TextXAlignment = Enum.TextXAlignment.Left
 		lbl.TextYAlignment = Enum.TextYAlignment.Center
 		lbl.TextWrapped = true
+		lbl.TextTruncate = Enum.TextTruncate.None
 		lbl.TextColor3 = C.Muted
 		lbl.Text = tTitle
 		lbl.Parent = btn
@@ -1687,8 +1706,7 @@ function KazeLarge:CreateWindow(cfg)
 						local lblW = math.max(50, w - N(40) - N(210))
 						lbl.Size = UDim2.new(0, lblW, 1, 0)
 						local sz = MeasureText(lbl.Text, TS(13), Enum.Font.GothamMedium, lblW)
-						local h = math.max(N(46), math.ceil(sz.Y) + N(20))
-						row.Size = UDim2.new(1, 0, 0, h)
+						row.Size = UDim2.new(1, 0, 0, math.max(N(46), math.ceil(sz.Y) + N(20)))
 					end
 					layoutSlider()
 					table.insert(relayoutFns, layoutSlider)
@@ -1719,8 +1737,7 @@ function KazeLarge:CreateWindow(cfg)
 					local function updateFromX(px)
 						local w = track.AbsoluteSize.X
 						if w <= 0 then return end
-						local pct = math.clamp((px - track.AbsolutePosition.X) / w, 0, 1)
-						setVal(minV + (maxV - minV) * pct, true)
+						setVal(minV + (maxV - minV) * math.clamp((px - track.AbsolutePosition.X) / w, 0, 1), true)
 					end
 					hit.InputBegan:Connect(function(input)
 						if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -1934,9 +1951,7 @@ function KazeLarge:CreateWindow(cfg)
 						if isLocked then return end
 						TweenService:Create(pressScale, T_FAST, { Scale = 0.97 }):Play()
 					end)
-					click.MouseButton1Up:Connect(function()
-						TweenService:Create(pressScale, T_SPRING, { Scale = 1 }):Play()
-					end)
+					click.MouseButton1Up:Connect(function() TweenService:Create(pressScale, T_SPRING, { Scale = 1 }):Play() end)
 					click.MouseButton1Click:Connect(function()
 						if isLocked then return end
 						if typeof(cb) == "function" then task.spawn(cb) end
@@ -1944,10 +1959,7 @@ function KazeLarge:CreateWindow(cfg)
 					click.InputEnded:Connect(function(input)
 						if input.UserInputType == Enum.UserInputType.Touch then
 							TweenService:Create(pressScale, T_SPRING, { Scale = 1 }):Play()
-							if hovering then
-								hovering = false
-								paintHover(false)
-							end
+							if hovering then hovering = false paintHover(false) end
 						end
 					end)
 					table.insert(accentCallbacks, function(c)
@@ -1964,10 +1976,7 @@ function KazeLarge:CreateWindow(cfg)
 						SetLocked = function(_, s)
 							isLocked = s ~= false
 							arrow.Image = isLocked and LOCK_ICON or ARROW_ICON
-							if isLocked then
-								hovering = false
-								paintHover(false)
-							end
+							if isLocked then hovering = false paintHover(false) end
 						end,
 						Fire = function()
 							if not isLocked and typeof(cb) == "function" then task.spawn(cb) end
@@ -2134,6 +2143,7 @@ function KazeLarge:CreateWindow(cfg)
 					valLbl.TextXAlignment = Enum.TextXAlignment.Right
 					valLbl.TextYAlignment = Enum.TextYAlignment.Center
 					valLbl.TextWrapped = true
+					valLbl.TextTruncate = Enum.TextTruncate.None
 					valLbl.TextColor3 = C.Muted
 					valLbl.Parent = row
 					local chev = Instance.new("ImageLabel")
@@ -2313,6 +2323,10 @@ function KazeLarge:CreateWindow(cfg)
 					RegFlag(dCfg.Flag, a.GetValue, function(v) a:SetValue(v) end)
 					return FinishElement(a, dCfg.Flag, row)
 				end
+
+				--==========================================================
+				-- BOX DROPDOWN — icon engine (players / tools / icons)
+				--==========================================================
 				function api:BoxDropdown(bCfg)
 					bCfg = bCfg or {}
 					local isMulti = bCfg.Multi == true
@@ -2323,6 +2337,7 @@ function KazeLarge:CreateWindow(cfg)
 					local cb = bCfg.Callback
 					local rawOptions = type(bCfg.Options or bCfg.Values) == "table" and (bCfg.Options or bCfg.Values) or {}
 					local open = false
+
 					local function OptionText(opt)
 						if typeof(opt) == "Instance" then return tostring(opt.Name) end
 						if type(opt) == "table" then
@@ -2337,12 +2352,21 @@ function KazeLarge:CreateWindow(cfg)
 						if typeof(opt) == "Instance" then return opt end
 						if type(opt) == "table" then
 							if opt.Icon ~= nil then return opt.Icon end
-							if opt.Tool ~= nil then return { Tool = opt.Tool, Container = opt.Container } end
+							if opt.Tool ~= nil then
+								return { Tool = opt.Tool, Container = opt.Container, Fallback = opt.Fallback }
+							end
 							if opt.Player ~= nil or opt.Avatar ~= nil or opt.UserId ~= nil then
 								return { Avatar = opt.Player or opt.Avatar, UserId = opt.UserId }
 							end
 						end
 						return nil
+					end
+					local function IsAvatarSpec(spec)
+						if typeof(spec) == "Instance" then return spec:IsA("Player") end
+						if type(spec) == "table" then
+							return (spec.Avatar ~= nil or spec.Player ~= nil or spec.UserId ~= nil)
+						end
+						return false
 					end
 					local function SortAZ(list)
 						local copy = {}
@@ -2364,7 +2388,7 @@ function KazeLarge:CreateWindow(cfg)
 							end
 						end
 						table.sort(list, function(a, b) return a.Name:lower() < b.Name:lower() end)
-						if #list == 0 then list = { { Text = emptyText, Icon = "" } } end
+						if #list == 0 then list = { { Text = emptyText, Icon = "user-x" } } end
 						return list
 					end
 					local function CurrentOptions()
@@ -2384,6 +2408,7 @@ function KazeLarge:CreateWindow(cfg)
 					else
 						selectedSingle = tostring(bCfg.Default or OptionText(opts[1] or ""))
 					end
+
 					local row = newRow(46)
 					rowLabel(row, bCfg.Icon or "layout-grid", bCfg.Title, 170)
 					local valLbl = Instance.new("TextLabel")
@@ -2396,6 +2421,7 @@ function KazeLarge:CreateWindow(cfg)
 					valLbl.TextXAlignment = Enum.TextXAlignment.Right
 					valLbl.TextYAlignment = Enum.TextYAlignment.Center
 					valLbl.TextWrapped = true
+					valLbl.TextTruncate = Enum.TextTruncate.None
 					valLbl.TextColor3 = C.Muted
 					valLbl.Parent = row
 					local chev = Instance.new("ImageLabel")
@@ -2407,6 +2433,7 @@ function KazeLarge:CreateWindow(cfg)
 					chev.Image = CHEVRON_ICON
 					chev.ImageColor3 = C.Dim
 					chev.Parent = row
+
 					local menu = Instance.new("Frame")
 					menu.Size = UDim2.new(1, 0, 0, 0)
 					menu.AutomaticSize = Enum.AutomaticSize.Y
@@ -2425,6 +2452,7 @@ function KazeLarge:CreateWindow(cfg)
 					local mLay = Instance.new("UIListLayout", menu)
 					mLay.SortOrder = Enum.SortOrder.LayoutOrder
 					mLay.Padding = UD(0, 6)
+
 					local searchWrap, searchInput
 					if searchBar then
 						searchWrap = Instance.new("Frame")
@@ -2461,6 +2489,7 @@ function KazeLarge:CreateWindow(cfg)
 						searchInput.TextXAlignment = Enum.TextXAlignment.Left
 						searchInput.Parent = searchWrap
 					end
+
 					local GRID_COLS = math.clamp(tonumber(bCfg.Columns) or 2, 1, 4)
 					local GRID_GAP = N(4)
 					local MAX_VISIBLE_HEIGHT = N(240)
@@ -2484,6 +2513,7 @@ function KazeLarge:CreateWindow(cfg)
 					gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
 					gridLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
 					gridLayout.FillDirectionMaxCells = GRID_COLS
+
 					local boxes = {}
 					local cellHeight = N(32)
 					local visibleCount = 0
@@ -2535,13 +2565,17 @@ function KazeLarge:CreateWindow(cfg)
 							valLbl.Text = selectedSingle
 						end
 					end
+
+					-- FIXED: never resolve a Player into a Tool
 					local function FindToolForIcon(iconSpec)
 						if type(iconSpec) ~= "table" and typeof(iconSpec) ~= "Instance" then return nil end
 						local t = iconSpec
 						if type(iconSpec) == "table" then t = iconSpec.Tool end
 						if typeof(t) == "Instance" then
+							if t:IsA("Player") then return nil end
 							if t:IsA("Tool") then return t end
-							return t:FindFirstChildWhichIsA("Tool", true)
+							local ok, found = pcall(function() return t:FindFirstChildWhichIsA("Tool", true) end)
+							return ok and found or nil
 						end
 						if type(t) ~= "string" or t == "" then return nil end
 						local roots = {}
@@ -2550,25 +2584,32 @@ function KazeLarge:CreateWindow(cfg)
 							roots[#roots + 1] = LP.Character
 							roots[#roots + 1] = LP:FindFirstChild("StarterGear")
 						end
-						if type(iconSpec) == "table" and typeof(iconSpec.Container) == "Instance" then roots[#roots + 1] = iconSpec.Container end
+						if type(iconSpec) == "table" and typeof(iconSpec.Container) == "Instance" then
+							roots[#roots + 1] = iconSpec.Container
+						end
 						roots[#roots + 1] = game:GetService("ReplicatedStorage")
 						for _, root in ipairs(roots) do
 							if root then
-								local found = root:FindFirstChild(t, true)
-								if found and found:IsA("Tool") then return found end
+								local ok, found = pcall(function() return root:FindFirstChild(t, true) end)
+								if ok and found and found:IsA("Tool") then return found end
 							end
 						end
 						return nil
 					end
+
 					local function BuildToolViewport(iconImg, tool)
 						local source = tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart", true)
 						if not source then return false end
 						local model = Instance.new("Model")
 						local ok = pcall(function()
-							local clone = tool:FindFirstChild("Handle") and tool or source
-							local cloned = clone:Clone()
+							local root = tool:FindFirstChild("Handle") and tool or source
+							local cloned = root:Clone()
 							for _, d in ipairs(cloned:GetDescendants()) do
-								if d:IsA("BaseScript") or d:IsA("Sound") or d:IsA("ForceField") then d:Destroy() end
+								if d:IsA("BaseScript") or d:IsA("Sound") or d:IsA("ForceField")
+									or d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam")
+									or d:IsA("PointLight") or d:IsA("SpotLight") or d:IsA("SurfaceLight") then
+									d:Destroy()
+								end
 							end
 							if cloned:IsA("Tool") then
 								for _, c in ipairs(cloned:GetChildren()) do c.Parent = model end
@@ -2576,47 +2617,52 @@ function KazeLarge:CreateWindow(cfg)
 							else
 								cloned.Parent = model
 							end
+							local total, visible = 0, 0
 							for _, d in ipairs(model:GetDescendants()) do
-								if d:IsA("BasePart") then d.Anchored = true end
+								if d:IsA("BasePart") then
+									total = total + 1
+									d.Anchored = true
+									d.CanCollide = false
+									d.CanQuery = false
+									d.CanTouch = false
+									d.CastShadow = false
+									if d.Transparency < 0.99 then visible = visible + 1 end
+								end
+							end
+							if total == 0 then error("no parts") end
+							if visible == 0 then
+								for _, d in ipairs(model:GetDescendants()) do
+									if d:IsA("BasePart") then d.Transparency = 0 end
+								end
 							end
 						end)
 						if not ok then model:Destroy() return false end
 						local okBox, cf, size = pcall(function() return model:GetBoundingBox() end)
-						if not okBox then model:Destroy() return false end
+						if not okBox or size.Magnitude <= 0.001 then model:Destroy() return false end
+
 						local vp = Instance.new("ViewportFrame")
 						vp.BackgroundTransparency = 1
 						vp.Size = UDim2.fromScale(1, 1)
-						vp.Ambient = Color3.fromRGB(190, 190, 190)
+						vp.Ambient = Color3.fromRGB(200, 200, 200)
 						vp.LightColor = Color3.fromRGB(255, 255, 255)
+						vp.LightDirection = Vector3.new(-0.4, -1, -0.6)
 						model.Parent = vp
 						local cam = Instance.new("Camera")
-						local dist = math.max(size.X, size.Y, size.Z) * 1.7 + 0.5
-						cam.CFrame = CFrame.lookAt(cf.Position + cf.RightVector * dist + cf.UpVector * (size.Y * 0.15), cf.Position)
+						local dist = math.max(size.X, size.Y, size.Z) * 1.65 + 0.4
+						cam.CFrame = CFrame.lookAt(
+							cf.Position + cf.RightVector * dist + cf.UpVector * (size.Y * 0.18) + cf.LookVector * (dist * 0.25),
+							cf.Position
+						)
 						vp.CurrentCamera = cam
 						cam.Parent = vp
 						vp.Parent = iconImg
 						iconImg.Image = ""
+						task.spawn(function() pcall(function() ContentProvider:PreloadAsync({ model }) end) end)
 						return true
 					end
+
 					local function ResolveIconImage(iconImg, iconSpec)
-						local tool = FindToolForIcon(iconSpec)
-						if tool or (type(iconSpec) == "table" and iconSpec.Tool ~= nil) or (typeof(iconSpec) == "Instance" and iconSpec:IsA("Tool")) then
-							iconImg:SetAttribute("KazeFullColor", true)
-							iconImg.ImageColor3 = Color3.new(1, 1, 1)
-							if tool then
-								local tex = tool.TextureId
-								if tex and tex ~= "" then
-									iconImg.Image = tex
-								elseif not BuildToolViewport(iconImg, tool) then
-									iconImg.Image = ResolveIcon((type(iconSpec) == "table" and iconSpec.Fallback) or "")
-									iconImg:SetAttribute("KazeFullColor", nil)
-								end
-							else
-								iconImg.Image = ResolveIcon((type(iconSpec) == "table" and iconSpec.Fallback) or "")
-								iconImg:SetAttribute("KazeFullColor", nil)
-							end
-							return
-						end
+						-- 1) AVATARS FIRST (this was the white-circle bug)
 						if typeof(iconSpec) == "Instance" and iconSpec:IsA("Player") then
 							LoadAvatar(iconImg, iconSpec.UserId)
 							return
@@ -2630,14 +2676,42 @@ function KazeLarge:CreateWindow(cfg)
 								userId = avatarSpec
 							elseif type(avatarSpec) == "string" then
 								local p = Players:FindFirstChild(avatarSpec)
-								if p then userId = p.UserId end
+								if p then userId = p.UserId else userId = tonumber(avatarSpec) end
 							end
-							if userId then LoadAvatar(iconImg, userId) end
+							if userId then
+								LoadAvatar(iconImg, userId)
+							else
+								PaintAvatarPlaceholder(iconImg)
+							end
 							return
 						end
+
+						-- 2) TOOLS
+						local isToolSpec = (typeof(iconSpec) == "Instance" and iconSpec:IsA("Tool"))
+							or (type(iconSpec) == "table" and iconSpec.Tool ~= nil)
+						local tool = FindToolForIcon(iconSpec)
+						if tool or isToolSpec then
+							iconImg:SetAttribute("KazeFullColor", true)
+							iconImg.ImageColor3 = Color3.new(1, 1, 1)
+							iconImg.ScaleType = Enum.ScaleType.Fit
+							local tex = tool and tool.TextureId or ""
+							if tex and tex ~= "" then
+								iconImg.Image = tex
+								return
+							end
+							if tool and BuildToolViewport(iconImg, tool) then return end
+							local fb = (type(iconSpec) == "table" and iconSpec.Fallback) or "package"
+							iconImg.Image = ResolveIcon(fb)
+							iconImg:SetAttribute("KazeFullColor", nil)
+							return
+						end
+
+						-- 3) PLAIN ICON
+						iconImg:SetAttribute("KazeFullColor", nil)
 						iconImg.Image = ResolveIcon(iconSpec)
 						iconImg.ScaleType = Enum.ScaleType.Fit
 					end
+
 					local function Rebuild()
 						for _, b in ipairs(boxes) do b.Btn:Destroy() end
 						boxes = {}
@@ -2645,8 +2719,9 @@ function KazeLarge:CreateWindow(cfg)
 						for _, o in ipairs(opts) do
 							if OptionIcon(o) then anyIcons = true break end
 						end
-						cellHeight = anyIcons and N(68) or N(32)
+						cellHeight = anyIcons and N(70) or N(32)
 						appliedHeight = 0
+
 						for i, opt in ipairs(opts) do
 							local optStr = OptionText(opt)
 							local optIcon = OptionIcon(opt)
@@ -2662,6 +2737,7 @@ function KazeLarge:CreateWindow(cfg)
 							local boxStroke = Instance.new("UIStroke", box)
 							boxStroke.Thickness = TH(1)
 							boxStroke.Color = C.Line
+
 							local iconImg, label
 							if anyIcons then
 								local stack = Instance.new("Frame")
@@ -2674,17 +2750,21 @@ function KazeLarge:CreateWindow(cfg)
 								local stackLayout = Instance.new("UIListLayout", stack)
 								stackLayout.SortOrder = Enum.SortOrder.LayoutOrder
 								stackLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-								stackLayout.Padding = UD(0, 3)
+								stackLayout.Padding = UD(0, 4)
+
 								if optIcon then
 									iconImg = Instance.new("ImageLabel")
-									iconImg.Size = U2(0, 26, 0, 26)
-									iconImg.BackgroundTransparency = 1
+									iconImg.Size = U2(0, 28, 0, 28)
+									iconImg.BackgroundColor3 = C.CardHi
+									iconImg.BackgroundTransparency = IsAvatarSpec(optIcon) and 1 or 0.45
 									iconImg.ScaleType = Enum.ScaleType.Fit
 									iconImg.LayoutOrder = 1
 									iconImg.Parent = stack
-									Instance.new("UICorner", iconImg).CornerRadius = UDim.new(1, 0)
+									Instance.new("UICorner", iconImg).CornerRadius =
+										IsAvatarSpec(optIcon) and UDim.new(1, 0) or UD(0, 8)
 									ResolveIconImage(iconImg, optIcon)
 								end
+
 								label = Instance.new("TextLabel")
 								label.Size = UDim2.new(1, 0, 0, 0)
 								label.AutomaticSize = Enum.AutomaticSize.Y
@@ -2716,6 +2796,7 @@ function KazeLarge:CreateWindow(cfg)
 								label.ZIndex = 2
 								label.Parent = box
 							end
+
 							local rec = { Btn = box, Text = optStr, Lower = string.lower(optStr), Stroke = boxStroke, Label = label, Icon = iconImg }
 							local function Paint()
 								local active = isMulti and (selectedMulti[optStr] == true) or (selectedSingle == optStr)
@@ -2728,6 +2809,7 @@ function KazeLarge:CreateWindow(cfg)
 							end
 							rec.Paint = Paint
 							Paint()
+
 							box.MouseEnter:Connect(function()
 								if isLocked then return end
 								TweenService:Create(box, T_FAST, { BackgroundColor3 = C.Line }):Play()
@@ -2742,12 +2824,15 @@ function KazeLarge:CreateWindow(cfg)
 								end
 								UpdateHeader()
 								for _, b2 in ipairs(boxes) do b2.Paint() end
-								if typeof(cb) == "function" then task.spawn(cb, isMulti and Collect() or selectedSingle) end
+								if typeof(cb) == "function" then
+									task.spawn(cb, isMulti and Collect() or selectedSingle)
+								end
 							end)
 							boxes[#boxes + 1] = rec
 						end
 						ApplyFilter()
 					end
+
 					table.insert(accentCallbacks, function(c)
 						if typeof(c) ~= "Color3" then return end
 						for _, b in ipairs(boxes) do b.Paint() end
@@ -2760,8 +2845,10 @@ function KazeLarge:CreateWindow(cfg)
 					gridScroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 						if open then ApplyGrid() end
 					end)
+
 					Rebuild()
 					UpdateHeader()
+
 					local click = Instance.new("TextButton")
 					click.Size = UDim2.fromScale(1, 1)
 					click.BackgroundTransparency = 1
@@ -2777,7 +2864,9 @@ function KazeLarge:CreateWindow(cfg)
 						if open then ApplyFilter() end
 						TweenService:Create(chev, T_SPRING, { Rotation = open and 180 or 0 }):Play()
 					end)
+
 					register(row, bCfg.Title, { menu })
+
 					local liveConns = {}
 					if playerList then
 						local function SyncPlayers()
@@ -2810,6 +2899,7 @@ function KazeLarge:CreateWindow(cfg)
 							liveConns[#liveConns + 1] = Players.PlayerAdded:Connect(watchPlr)
 						end
 					end
+
 					local a = {
 						Frame = row,
 						GetValue = function() return isMulti and Collect() or selectedSingle end,
@@ -2844,6 +2934,7 @@ function KazeLarge:CreateWindow(cfg)
 						for _, cn in ipairs(liveConns) do pcall(function() cn:Disconnect() end) end
 					end)
 				end
+
 				function api:MultiSelect(mCfg)
 					mCfg = mCfg or {}
 					local opts = type(mCfg.Options) == "table" and mCfg.Options or {}
@@ -2872,6 +2963,7 @@ function KazeLarge:CreateWindow(cfg)
 					tl.TextXAlignment = Enum.TextXAlignment.Left
 					tl.TextYAlignment = Enum.TextYAlignment.Center
 					tl.TextWrapped = true
+					tl.TextTruncate = Enum.TextTruncate.None
 					tl.TextColor3 = C.Text
 					tl.Text = tostring(mCfg.Title or "Select")
 					tl.LayoutOrder = 1
@@ -3346,6 +3438,7 @@ function KazeLarge:CreateWindow(cfg)
 						hdr.TextXAlignment = Enum.TextXAlignment.Left
 						hdr.TextYAlignment = Enum.TextYAlignment.Center
 						hdr.TextWrapped = true
+						hdr.TextTruncate = Enum.TextTruncate.None
 						hdr.TextColor3 = C.Muted
 						hdr.Text = tostring(cCfg.Title)
 						hdr.LayoutOrder = 1
@@ -3643,12 +3736,10 @@ function KazeLarge:CreateWindow(cfg)
 					sectionBox.ClipsDescendants = true
 					sectionBox.Parent = sectionWrapper
 					Instance.new("UICorner", sectionBox).CornerRadius = UD(0, 16)
-
 					local boxList = Instance.new("UIListLayout", sectionBox)
 					boxList.SortOrder = Enum.SortOrder.LayoutOrder
 					boxList.Padding = UD(0, 0)
 
-					-- rail lives on the wrapper (no layout) with explicit pixel height
 					local rail = Instance.new("Frame")
 					rail.Name = "AccentRail"
 					rail.AnchorPoint = Vector2.new(0, 0)
@@ -3663,13 +3754,11 @@ function KazeLarge:CreateWindow(cfg)
 					table.insert(accentCallbacks, function(c)
 						if typeof(c) == "Color3" then rail.BackgroundColor3 = c end
 					end)
-
 					local railSyncing = false
 					local function syncRail()
 						if railSyncing or not sectionBox.Parent then return end
 						railSyncing = true
-						local h = math.max(0, math.floor(sectionBox.AbsoluteSize.Y + 0.5))
-						rail.Size = UDim2.new(0, TH(3), 0, h)
+						rail.Size = UDim2.new(0, TH(3), 0, math.max(0, math.floor(sectionBox.AbsoluteSize.Y + 0.5)))
 						railSyncing = false
 					end
 					sectionBox:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncRail)
@@ -3680,7 +3769,6 @@ function KazeLarge:CreateWindow(cfg)
 					sHeader.BackgroundTransparency = 1
 					sHeader.LayoutOrder = 1
 					sHeader.Parent = sectionBox
-
 					local sIconImg = Instance.new("ImageLabel")
 					sIconImg.AnchorPoint = Vector2.new(0, 0.5)
 					sIconImg.Position = U2(0, 16, 0.5, 0)
@@ -3690,7 +3778,6 @@ function KazeLarge:CreateWindow(cfg)
 					sIconImg.ImageColor3 = C.Muted
 					sIconImg.ScaleType = Enum.ScaleType.Fit
 					sIconImg.Parent = sHeader
-
 					local sTitleLab = Instance.new("TextLabel")
 					sTitleLab.AnchorPoint = Vector2.new(0, 0.5)
 					sTitleLab.Size = U2(1, -112, 0, 20)
@@ -3705,7 +3792,6 @@ function KazeLarge:CreateWindow(cfg)
 					sTitleLab.TextTruncate = Enum.TextTruncate.None
 					sTitleLab.TextColor3 = C.Text
 					sTitleLab.Parent = sHeader
-
 					if sDesc then
 						local dLab = Instance.new("TextLabel")
 						dLab.AnchorPoint = Vector2.new(0, 0.5)
@@ -3722,7 +3808,6 @@ function KazeLarge:CreateWindow(cfg)
 						dLab.TextColor3 = C.Muted
 						dLab.Parent = sHeader
 					end
-
 					local sBadge = Instance.new("Frame")
 					sBadge.AnchorPoint = Vector2.new(1, 0.5)
 					sBadge.Position = U2(1, -40, 0.5, 0)
@@ -3746,7 +3831,6 @@ function KazeLarge:CreateWindow(cfg)
 					sBadgeLabel.TextColor3 = C.Muted
 					sBadgeLabel.TextXAlignment = Enum.TextXAlignment.Center
 					sBadgeLabel.Parent = sBadge
-
 					local sChev = Instance.new("ImageLabel")
 					sChev.AnchorPoint = Vector2.new(1, 0.5)
 					sChev.Position = U2(1, -16, 0.5, 0)
@@ -3764,7 +3848,6 @@ function KazeLarge:CreateWindow(cfg)
 					sClip.ClipsDescendants = true
 					sClip.LayoutOrder = 2
 					sClip.Parent = sectionBox
-
 					local sContent = Instance.new("Frame")
 					sContent.Size = UDim2.new(1, 0, 0, 0)
 					sContent.AutomaticSize = Enum.AutomaticSize.Y
@@ -3832,7 +3915,6 @@ function KazeLarge:CreateWindow(cfg)
 					end
 					sPaint(true)
 					table.insert(visualRefreshFns, function() sPaint(true) syncRail() end)
-
 					local sClick = Instance.new("TextButton")
 					sClick.Size = UDim2.fromScale(1, 1)
 					sClick.BackgroundTransparency = 1
@@ -3976,4 +4058,5 @@ function KazeLarge:CreateWindow(cfg)
 	cameraConn = workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(Rewire)
 	return winApi
 end
+
 return KazeLarge
