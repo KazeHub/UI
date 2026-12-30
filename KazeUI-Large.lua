@@ -1967,7 +1967,7 @@ function KazeLarge:CreateWindow(cfg)
 						TweenService:Create(arrow, T_FAST, { ImageColor3 = on and C.Text or C.Muted, Position = on and U2(1, -9, 0.5, 0) or U2(1, -12, 0.5, 0) }):Play()
 					end
 					click.MouseEnter:Connect(function()
-						if isLocked or isLocked() then return end
+						if isLocked then return end
 						hovering = true
 						paintHover(true)
 					end)
@@ -1977,12 +1977,12 @@ function KazeLarge:CreateWindow(cfg)
 						TweenService:Create(pressScale, T_SPRING, { Scale = 1 }):Play()
 					end)
 					click.MouseButton1Down:Connect(function()
-						if isLocked or isLocked() then return end
+						if isLocked then return end
 						TweenService:Create(pressScale, T_FAST, { Scale = 0.97 }):Play()
 					end)
 					click.MouseButton1Up:Connect(function() TweenService:Create(pressScale, T_SPRING, { Scale = 1 }):Play() end)
 					click.MouseButton1Click:Connect(function()
-						if isLocked or isLocked() then return end
+						if isLocked then return end
 						if typeof(cb) == "function" then task.spawn(cb) end
 					end)
 					click.InputEnded:Connect(function(input)
@@ -2008,7 +2008,7 @@ function KazeLarge:CreateWindow(cfg)
 							if isLocked then hovering = false paintHover(false) end
 						end,
 						Fire = function()
-							if not isLocked and not isLocked() and typeof(cb) == "function" then task.spawn(cb) end
+							if not isLocked and typeof(cb) == "function" then task.spawn(cb) end
 						end,
 					}
 					a.OnChanged = function(_, fn) cb = ChainCallback(cb, fn) end
@@ -2804,12 +2804,12 @@ function KazeLarge:CreateWindow(cfg)
 							rec.Paint = Paint
 							Paint()
 							box.MouseEnter:Connect(function()
-								if isLocked or isLocked() then return end
+								if isLocked then return end
 								TweenService:Create(box, T_FAST, { BackgroundColor3 = C.Line }):Play()
 							end)
 							box.MouseLeave:Connect(function() Paint() end)
 							box.MouseButton1Click:Connect(function()
-								if isLocked or isLocked() then return end
+								if isLocked then return end
 								if isMulti then
 									selectedMulti[optStr] = not selectedMulti[optStr]
 								else
@@ -2844,7 +2844,7 @@ function KazeLarge:CreateWindow(cfg)
 					click.Parent = row
 					HoverRow(row, click)
 					click.MouseButton1Click:Connect(function()
-						if isLocked or isLocked() then return end
+						if isLocked then return end
 						open = not open
 						menu.Visible = open
 						menu:SetAttribute("KazeOpen", open)
@@ -3797,30 +3797,6 @@ function KazeLarge:CreateWindow(cfg)
 						dLab.Parent = sHeader
 					end
 
-					local sBadge = Instance.new("Frame")
-					sBadge.AnchorPoint = Vector2.new(1, 0.5)
-					sBadge.Position = U2(1, -40, 0.5, 0)
-					sBadge.Size = U2(0, 0, 0, 20)
-					sBadge.AutomaticSize = Enum.AutomaticSize.X
-					sBadge.BackgroundColor3 = C.Line
-					sBadge.BackgroundTransparency = 0.35
-					sBadge.BorderSizePixel = 0
-					sBadge.Parent = sHeader
-					Instance.new("UICorner", sBadge).CornerRadius = UDim.new(1, 0)
-					local sBadgePad = Instance.new("UIPadding", sBadge)
-					sBadgePad.PaddingLeft = UD(0, 9)
-					sBadgePad.PaddingRight = UD(0, 9)
-					local sBadgeLabel = Instance.new("TextLabel")
-					sBadgeLabel.Size = U2(0, 0, 1, 0)
-					sBadgeLabel.AutomaticSize = Enum.AutomaticSize.X
-					sBadgeLabel.BackgroundTransparency = 1
-					sBadgeLabel.Text = "0"
-					sBadgeLabel.Font = Enum.Font.GothamMedium
-					sBadgeLabel.TextSize = TS(11)
-					sBadgeLabel.TextColor3 = C.Muted
-					sBadgeLabel.TextXAlignment = Enum.TextXAlignment.Center
-					sBadgeLabel.Parent = sBadge
-
 					local sChev = Instance.new("ImageLabel")
 					sChev.AnchorPoint = Vector2.new(1, 0.5)
 					sChev.Position = U2(1, -16, 0.5, 0)
@@ -3914,15 +3890,9 @@ function KazeLarge:CreateWindow(cfg)
 
 					local sOrder = 0
 					local sEntries = {}
-					local badgeLocked = sCfg.Badge ~= nil
-					if badgeLocked then sBadgeLabel.Text = tostring(sCfg.Badge) end
 					local function sNext()
 						sOrder = sOrder + 1
 						return sOrder
-					end
-					local function refreshBadge()
-						if badgeLocked then return end
-						sBadgeLabel.Text = tostring(#sEntries)
 					end
 					local function sRegister(row, title, extras)
 						row:SetAttribute("KazePanel", true)
@@ -3933,11 +3903,8 @@ function KazeLarge:CreateWindow(cfg)
 						end
 						local e = register(row, title, extras)
 						table.insert(sEntries, e)
-						refreshBadge()
 						return e
 					end
-					refreshBadge()
-
 					local sectionRec = {
 						Card = wrapper,
 						Entries = sEntries,
@@ -3953,10 +3920,7 @@ function KazeLarge:CreateWindow(cfg)
 					secApi.IsOpen = function(_) return sOpen end
 					secApi.SetLocked = function(_, s) sSetLocked(s) end
 					secApi.IsLocked = function(_) return sGetLocked() end
-					secApi.SetBadge = function(_, v)
-						badgeLocked = true
-						sBadgeLabel.Text = tostring(v)
-					end
+					secApi.SetBadge = function() end
 					secApi.SetVisible = ElementSetVisible
 					secApi.Destroy = ElementDestroy
 					task.defer(function() sApply(true) end)
